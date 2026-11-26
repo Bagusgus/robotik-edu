@@ -1,0 +1,242 @@
+{
+  "theme_strategy": {
+    "mode": "light_first_with_dark_toggle",
+    "theme_choice": "Light-first with warm tech vibrancy (electric indigo, robot citrus orange, cyan glow) tailored for kids & teens aged 5-18, parents, teachers, and admins. Includes dark mode support with tactical command-center contrast.",
+    "emotional_archetype": "Archetype 6 (Vibrant Play & Tech Explorer) mixed with Archetype 2 Tactical Precision. Playful geometry, toy-brick modular badges, futuristic lab accents, and crystal clear typography for Indonesian students & parents."
+  },
+  "typography": {
+    "font_family_heading": "Plus Jakarta Sans Variable",
+    "font_family_body": "Plus Jakarta Sans Variable",
+    "font_family_mono": "JetBrains Mono Variable",
+    "scale_px": {
+      "display": 56,
+      "h1": 44,
+      "h2": 32,
+      "h3": 24,
+      "h4": 20,
+      "body": 16,
+      "caption": 14
+    },
+    "font_imports": [
+      "@import \"@fontsource-variable/plus-jakarta-sans\";",
+      "@import \"@fontsource-variable/jetbrains-mono\";"
+    ],
+    "hierarchy_rules": {
+      "hero_title": "text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight",
+      "section_title": "text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight",
+      "card_title": "text-lg sm:text-xl font-bold tracking-normal",
+      "body_text": "text-base leading-relaxed font-normal tracking-normal",
+      "meta_label": "text-xs font-semibold uppercase tracking-[0.15em]"
+    }
+  },
+  "colors": {
+    "primary": "#4F46E5",
+    "primary_hover": "#4338CA",
+    "accent_orange": "#F97316",
+    "accent_cyan": "#06B6D4",
+    "accent_emerald": "#10B981",
+    "accent_amber": "#F59E0B",
+    "surfaces": [
+      {
+        "name": "page",
+        "kind": "solid",
+        "bg": "#FAFAFD",
+        "on_bg": "#0F172A",
+        "on_bg_muted": "#475569",
+        "roles": {
+          "link": "#4F46E5",
+          "error": "#DC2626",
+          "success": "#16A34A",
+          "warning": "#D97706"
+        }
+      },
+      {
+        "name": "card_solid",
+        "kind": "solid",
+        "bg": "#FFFFFF",
+        "on_bg": "#0F172A",
+        "on_bg_muted": "#64748B",
+        "roles": {
+          "link": "#4F46E5",
+          "tag_ebook": "#EA580C",
+          "tag_video": "#2563EB",
+          "tag_level": "#7C3AED"
+        }
+      },
+      {
+        "name": "hero_banner",
+        "kind": "gradient",
+        "contrast_against": "#FFFFFF",
+        "guarantee": "scrim: bg-gradient-to-br from-indigo-50/90 via-sky-50/70 to-orange-50/40 backdrop-blur-sm border border-indigo-100",
+        "on_bg": "#0F172A",
+        "on_bg_muted": "#334155"
+      },
+      {
+        "name": "dark_dashboard",
+        "kind": "solid",
+        "bg": "#090D16",
+        "on_bg": "#F8FAFC",
+        "on_bg_muted": "#94A3B8",
+        "roles": {
+          "link": "#818CF8",
+          "error": "#EF4444",
+          "success": "#34D399",
+          "accent_badge": "#38BDF8"
+        }
+      },
+      {
+        "name": "interactive_chip",
+        "kind": "solid",
+        "bg": "#EEF2FF",
+        "on_bg": "#3730A3",
+        "on_bg_muted": "#4F46E5"
+      },
+      {
+        "name": "badge_orange",
+        "kind": "solid",
+        "bg": "#FFEDD5",
+        "on_bg": "#C2410C",
+        "on_bg_muted": "#9A3412"
+      },
+      {
+        "name": "badge_cyan",
+        "kind": "solid",
+        "bg": "#CFFAFE",
+        "on_bg": "#0E7490",
+        "on_bg_muted": "#155E75"
+      },
+      {
+        "name": "navbar_glass",
+        "kind": "glass",
+        "contrast_against": "#FFFFFF",
+        "guarantee": "backdrop-blur-xl bg-white/85 border-b border-slate-200/80 shadow-xs",
+        "on_bg": "#0F172A",
+        "on_bg_muted": "#475569"
+      }
+    ],
+    "accent": "#4F46E5",
+    "on_accent": "#FFFFFF"
+  },
+  "entry_surfaces": {
+    "/": "split hero with vibrant robotic badge + CTAs on left, 3D interactive robot simulator preview and seeded ebook/video cards on right",
+    "/login": "split auth screen with robotic illustration & test-credential switcher on left, Clerk/custom email login form on right",
+    "/register": "split registration with age-tier selection & role preview on left, secure signup form on right",
+    "/catalog": "search and age-filter header with dynamic grid of robot building ebooks and coding video tutorials",
+    "/product/:id": "detailed split showcase with video trailer player, PDF table of contents, mentor bio, and Stripe checkout trigger",
+    "/student": "student learning command-center with enrolled video player modal, interactive ebook reader, and quest progress",
+    "/teacher": "teacher material studio with drag-and-drop video/ebook upload modal, price in IDR (Rp), and curriculum stats",
+    "/forum": "real-time multi-channel consultation chat with topic channels, code snippets, attachment previews, and teacher badges",
+    "/admin": "full access admin dashboard with user role manager, product approval matrix, transaction ledger, and analytics"
+  },
+  "visual_enhancers": {
+    "robot_stickers_and_badges": "Custom SVG robot gears, microchip lines, glowing status pills, and age-level badges (Umur 5-8 Beginner, 9-13 Explorer, 14-18 Master).",
+    "subtle_grid_patterns": "CSS micro-dot background pattern `bg-[radial-gradient(#e0e7ff_1px,transparent_1px)] [background-size:16px_16px]` for that clean engineering lab aesthetic.",
+    "tactile_cards": "Rounded-2xl borders with soft inner shadow and subtle hover lift `hover:-translate-y-1 hover:shadow-lg transition-all duration-200`."
+  },
+  "motion": {
+    "library": "motion",
+    "spring_physics": {
+      "stiffness": 260,
+      "damping": 20
+    },
+    "transitions": {
+      "card_hover": "transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease",
+      "button_press": "active:scale-[0.98] transition-transform duration-100",
+      "tab_switch": "layoutId animated pill indicator on active tabs"
+    },
+    "reduced_motion": "Wrap animations with `prefers-reduced-motion` fallbacks to ensure full accessibility."
+  },
+  "accessibility": {
+    "wcag_level": "WCAG AA / APCA Compliance",
+    "min_contrast_ratio": "4.5:1 for all body text, 3:1 for large display titles",
+    "keyboard_navigation": "Full focus-visible rings with `focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2`",
+    "data_testids": "Strict data-testid on every button, input, tab, chat input, filter, checkout button, and role switcher for end-to-end automated testing."
+  },
+  "image_urls": {
+    "hero_robot_workshop": {
+      "url": "https://images.unsplash.com/photo-1737228813532-9cd720824ba7?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1ODF8MHwxfHNlYXJjaHw0fHxraWRzJTIwcm9ib3RpY3MlMjB3b3Jrc2hvcHxlbnwwfHx8fDE3OTU3MDQ5MTR8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Anak-anak belajar merakit robot LEGO Mindstorms",
+      "category": "Hero & Workshop Banner"
+    },
+    "robot_kit_wall_e": {
+      "url": "https://images.unsplash.com/photo-1589254065909-b7086229d08c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzOTB8MHwxfHNlYXJjaHwxfHxyb2JvdCUyMGJ1aWxkaW5nJTIwa2l0JTIwY2hpbGR8ZW58MHx8fHwxNzk1NzA0OTE0fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Robot pintar rakitan edukatif untuk anak dan remaja",
+      "category": "Ebook & Kit Feature"
+    },
+    "student_coding_mascot": {
+      "url": "https://images.unsplash.com/photo-1684369175833-4b445ad6bfb5?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2ODh8MHwxfHNlYXJjaHwyfHxzdHVkZW50JTIwY29kaW5nJTIwbGFwdG9wJTIwcm9ib3R8ZW58MHx8fHwxNzk1NzA0OTE0fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Mascot robot 3D putih bersahabat di depan laptop belajar",
+      "category": "Student Learning Dashboard & Mascot"
+    },
+    "young_coder_working": {
+      "url": "https://images.unsplash.com/photo-1597933471507-1ca5765185d8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2ODh8MHwxfHNlYXJjaHwxfHxzdHVkZW50JTIwY29kaW5nJTIwbGFwdG9wJTIwcm9ib3R8ZW58MHx8fHwxNzk1NzA0OTE0fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Siswa sedang memprogram robot melalui video tutorial",
+      "category": "Video Tutorial Detail & Testimonial"
+    },
+    "smart_rc_robot": {
+      "url": "https://images.unsplash.com/photo-1527612820672-5b56351f7346?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1ODF8MHwxfHNlYXJjaHwyfHxraWRzJTIwcm9ib3RpY3MlMjB3b3Jrc2hvcHxlbnwwfHx8fDE3OTU3MDQ5MTR8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Arena uji coba lintasan robot line follower untuk siswa",
+      "category": "Course Arena & Project Showcase"
+    }
+  },
+  "currency_and_localization": {
+    "locale": "id-ID",
+    "currency_code": "IDR",
+    "currency_symbol": "Rp",
+    "number_format_example": "Rp 99.000 / Rp 149.000 / Rp 250.000",
+    "date_format": "dd MMMM yyyy (e.g. 15 Agustus 2026)",
+    "ui_language": "Bahasa Indonesia ramah edukatif (Siswa, Guru, Admin, Ebook, Video Tutorial, Forum Konsultasi, Modul Belajar, Sertifikat)"
+  },
+  "role_based_ux_architecture": {
+    "role_1_public": {
+      "name": "Pengunjung Umum (Akses Tanpa Login)",
+      "capabilities": [
+        "Jelajahi Landing Page bertema robotika interaktif (Usia 5-18 tahun)",
+        "Lihat Katalog lengkap Ebook & Video Tutorial dengan filter Kategori & Rentang Usia",
+        "Buka Halaman Detail Produk & tonton Trailer / Pratinjau Daftar Isi",
+        "Beli Produk via Stripe Checkout (atau Simulasi Pembayaran Instan IDR)",
+        "Demo Switcher untuk mencoba langsung 4 jenis akun (Guest, Siswa, Guru, Admin) dengan 1 klik!"
+      ]
+    },
+    "role_2_student": {
+      "name": "Siswa (Akses Materi Belajar)",
+      "capabilities": [
+        "Dashboard Belajar Siswa: Koleksi Ebook & Video Tutorial yang telah dibeli / aktif",
+        "Video Player Interaktif dengan playlist modul, bookmark catatan waktu, dan penanda selesai",
+        "Ebook Reader digital dengan fitur pembuka PDF / flipbook view dan unduh materi pelengkap",
+        "Akses Forum Konsultasi: Tanya langsung ke Guru/Mentor, kirim pertanyaan kode & screenshot robot",
+        "Status Progres Belajar & Gamifikasi (Lencana Robotika & XP Point)"
+      ]
+    },
+    "role_3_teacher": {
+      "name": "Guru / Mentor (Share Materi & Konsultasi)",
+      "capabilities": [
+        "Dashboard Guru: Manajemen Kelas & Analitik Siswa",
+        "Form Studio Upload Materi: Tambah Ebook / Video baru (Judul, Deskripsi, Usia, Harga IDR, Cover URL, Link Materi/Video)",
+        "Moderasi & Tanggapi Pertanyaan di Forum Konsultasi Bersama (Highlight Jawaban Guru)",
+        "Daftar Materi yang sudah diterbitkan & laporan penjualan/partisipasi siswa"
+      ]
+    },
+    "role_4_admin": {
+      "name": "Admin (Full Access & Kontrol Bisnis)",
+      "capabilities": [
+        "Manajemen Pengguna: Daftar seluruh akun, edit role (Ubah menjadi Siswa/Guru/Admin)",
+        "Manajemen Seluruh Produk Ebook & Video: Tambah, edit, hapus, dan atur status publikasi",
+        "Laporan Transaksi & Pendapatan Penjualan Ebook/Video (Total Revenue, Status Pembayaran)",
+        "Moderasi Forum & Broadcast Pengumuman Penting untuk seluruh siswa dan guru"
+      ]
+    }
+  },
+  "instructions_to_main_agent": [
+    "Build the complete Indonesian Robotics Education platform named 'RoboNusantara' (or 'RoboEdu Kids')",
+    "Provide a quick 'Role Switcher Bar' at the top/bottom so any evaluator or user can switch effortlessly between: 1. Guest, 2. Siswa (Budi - Siswa Kreatif), 3. Guru (Kak Farhan - Master Roboticist), 4. Admin (Admin RoboEdu) with seeded demo data.",
+    "Implement the Public Catalog with filter pills for 'Semua', 'Ebook Praktis', 'Video Tutorial Seri', and Age Groups ('Usia 5-8 Thn: Junior Roboteer', 'Usia 9-13 Thn: Intermediate Builder', 'Usia 14-18 Thn: Pro IoT & AI Robot').",
+    "Implement real Stripe Checkout flow (with sandbox key or realistic fallback mock if stripe token is empty) formatting all prices in Rupiah (e.g., Rp 75.000, Rp 120.000).",
+    "Build the full Student Learning Room with a rich video player interface (modules, timestamp notes, completion ticks) and Ebook Reader with sample slides / chapter views.",
+    "Build the Teacher Studio with a modal to upload/share materials (supporting both Video and Ebook) with preview, pricing, and category selection.",
+    "Build the live Consultation Forum (Forum Diskusi & Konsultasi Robotika) where students can post questions, teachers reply with verified teacher badges, and real-time like/reply counts.",
+    "Build the Admin Panel with high-density metrics (Total Siswa, Total Materi, Omset Penjualan, Pending Transaksi), User Management table with Role change dropdowns, and Product Management with edit/delete actions.",
+    "Support Dark/Light mode seamlessly with next-themes or local state.",
+    "Ensure every interactive element has kebab-case `data-testid` (e.g., `data-testid=\"btn-buy-product\"`, `data-testid=\"role-switcher-teacher\"`, `data-testid=\"tab-ebooks\"`)."
+  ]
+}

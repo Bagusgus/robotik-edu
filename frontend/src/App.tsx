@@ -1,11 +1,45 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Link } from "react-router-dom";
+import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
+import Layout from "@/components/Layout";
+import RequireRole from "@/components/RequireRole";
 import Home from "@/pages/Home";
+import Catalog from "@/pages/Catalog";
+import ProductDetail from "@/pages/ProductDetail";
+import { SignInPage, SignUpPage } from "@/pages/AuthPages";
+import StudentDashboard from "@/pages/StudentDashboard";
+import TeacherStudio from "@/pages/TeacherStudio";
+import Forum from "@/pages/Forum";
+import AdminPanel from "@/pages/AdminPanel";
+import PaymentSuccess from "@/pages/PaymentSuccess";
 
-// One <Route> per page in src/pages; BrowserRouter already wraps this in main.tsx.
+function NotFound() {
+  return (
+    <div className="mx-auto max-w-lg px-4 py-24 text-center" data-testid="not-found">
+      <h1 className="text-4xl font-extrabold">404</h1>
+      <p className="mt-2 text-slate-600">Halaman tidak ditemukan.</p>
+      <Link to="/" className="mt-4 inline-block font-semibold text-indigo-600 hover:underline">Kembali ke Beranda</Link>
+    </div>
+  );
+}
+
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-    </Routes>
+    <ClerkAuthProvider>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<Home />} />
+          <Route path="/katalog" element={<Catalog />} />
+          <Route path="/produk/:id" element={<ProductDetail />} />
+          <Route path="/sign-in/*" element={<SignInPage />} />
+          <Route path="/sign-up/*" element={<SignUpPage />} />
+          <Route path="/belajar" element={<RequireRole roles={["siswa", "guru", "admin"]}><StudentDashboard /></RequireRole>} />
+          <Route path="/forum" element={<RequireRole roles={["siswa", "guru", "admin"]}><Forum /></RequireRole>} />
+          <Route path="/guru" element={<RequireRole roles={["guru", "admin"]}><TeacherStudio /></RequireRole>} />
+          <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
+          <Route path="/pembayaran/sukses" element={<PaymentSuccess />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </ClerkAuthProvider>
   );
 }
