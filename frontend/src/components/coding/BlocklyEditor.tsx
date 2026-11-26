@@ -6,11 +6,13 @@ export default function BlocklyEditor({
   initialState,
   onReady,
   onChange,
+  readOnly = false,
 }: {
   toolbox: object;
   initialState: object | null;
   onReady: (ws: Blockly.WorkspaceSvg) => void;
-  onChange: () => void;
+  onChange: (e: Blockly.Events.Abstract) => void;
+  readOnly?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const wsRef = useRef<Blockly.WorkspaceSvg | null>(null);
@@ -20,7 +22,8 @@ export default function BlocklyEditor({
   useEffect(() => {
     if (!host.current) return;
     const ws = Blockly.inject(host.current, {
-      toolbox: toolbox as Blockly.utils.toolbox.ToolboxDefinition,
+      toolbox: readOnly ? undefined : (toolbox as Blockly.utils.toolbox.ToolboxDefinition),
+      readOnly,
       renderer: "zelos",
       trashcan: true,
       zoom: { controls: true, wheel: true, startScale: 0.8 },
@@ -28,14 +31,17 @@ export default function BlocklyEditor({
       move: { scrollbars: true, drag: true, wheel: false },
     });
     if (initialState) {
+      Blockly.Events.disable(); // initial load must not be broadcast as edits
       try {
         Blockly.serialization.workspaces.load(initialState, ws);
       } catch {
         /* corrupt project → start empty */
+      } finally {
+        Blockly.Events.enable();
       }
     }
     const listener = (e: Blockly.Events.Abstract) => {
-      if (!e.isUiEvent) changeRef.current();
+      if (!e.isUiEvent) changeRef.current(e);
     };
     ws.addChangeListener(listener);
     wsRef.current = ws;
@@ -52,8 +58,8 @@ export default function BlocklyEditor({
   }, []);
 
   useEffect(() => {
-    wsRef.current?.updateToolbox(toolbox as Blockly.utils.toolbox.ToolboxDefinition);
-  }, [toolbox]);
+    if (!readOnly) wsRef.current?.updateToolbox(toolbox as Blockly.utils.toolbox.ToolboxDefinition);
+  }, [toolbox, readOnly]);
 
   return <div ref={host} className="absolute inset-0" data-testid="blockly-workspace" />;
 }

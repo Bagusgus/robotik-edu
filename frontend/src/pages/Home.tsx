@@ -19,8 +19,8 @@ const AGE_TRACKS = [
 
 const ACCESS = [
   { icon: Users, title: "Pengunjung", text: "Jelajahi katalog ebook & video, lihat detail, dan beli materi.", tone: "bg-slate-100 text-slate-700" },
-  { icon: GraduationCap, title: "Siswa", text: "Akses materi yang dibeli & gratis, ikut forum konsultasi.", tone: "bg-sky-100 text-sky-700" },
-  { icon: Sparkles, title: "Guru", text: "Bagikan ebook & video, jawab pertanyaan siswa di forum.", tone: "bg-amber-100 text-amber-800" },
+  { icon: GraduationCap, title: "Siswa", text: "Akses materi, Coding Studio, dan kelas privat 1:1 dengan guru.", tone: "bg-sky-100 text-sky-700" },
+  { icon: Sparkles, title: "Guru", text: "Bagikan materi, mengajar langsung di Coding Studio siswa dengan suara.", tone: "bg-amber-100 text-amber-800" },
   { icon: ShieldCheck, title: "Admin", text: "Kelola pengguna, peran, seluruh materi, dan transaksi.", tone: "bg-rose-100 text-rose-700" },
 ];
 
@@ -46,7 +46,7 @@ export default function Home() {
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
               Ebook bergambar dan video tutorial robotik yang seru, disusun oleh guru berpengalaman. Belajar dari rumah,
-              tanya langsung ke guru di forum konsultasi.
+              belajar langsung 1:1 bersama guru di kelas privat.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
@@ -68,7 +68,7 @@ export default function Home() {
               {[
                 ["8+", "Materi siap pakai"],
                 ["3", "Jenjang usia"],
-                ["24/7", "Forum konsultasi"],
+                ["1:1", "Kelas privat live"],
               ].map(([n, l]) => (
                 <div key={l}>
                   <p className="text-2xl font-extrabold text-slate-900">{n}</p>
@@ -153,11 +153,11 @@ export default function Home() {
             <p className="text-xs font-semibold uppercase tracking-[0.15em] text-orange-600">Untuk Semua</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl lg:text-4xl">Satu platform, empat jalur akses</h2>
             <p className="mt-4 text-slate-600">
-              Pendaftar baru otomatis menjadi Siswa. Guru ditetapkan oleh Admin agar setiap materi dan jawaban forum
+              Pendaftar baru otomatis menjadi Siswa. Guru ditetapkan oleh Admin agar setiap materi dan kelas
               terjaga kualitasnya.
             </p>
-            <Link to="/forum" className={cn(buttonVariants({ variant: "outline" }), "mt-6 rounded-full border-2")} data-testid="access-forum-link">
-              <MessagesSquare className="mr-2 h-4 w-4" /> Lihat Forum Konsultasi
+            <Link to="/kelas" className={cn(buttonVariants({ variant: "outline" }), "mt-6 rounded-full border-2")} data-testid="access-classes-link">
+              <MessagesSquare className="mr-2 h-4 w-4" /> Lihat Kelas Privat
             </Link>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

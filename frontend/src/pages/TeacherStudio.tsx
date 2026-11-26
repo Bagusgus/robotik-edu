@@ -24,8 +24,8 @@ export default function TeacherStudio() {
             {me?.role === "admin" ? "Sebagai Admin, Anda melihat seluruh materi." : "Kelola ebook & video tutorial yang Anda bagikan."}
           </p>
         </div>
-        <Link to="/forum" className="inline-flex items-center gap-2 rounded-full border-2 border-slate-900 bg-yellow-300 px-5 py-2.5 text-sm font-bold shadow-[3px_3px_0_0_#0F172A]" data-testid="teacher-forum-link">
-          <MessagesSquare className="h-4 w-4" /> Jawab pertanyaan siswa
+        <Link to="/kelas" className="inline-flex items-center gap-2 rounded-full border-2 border-slate-900 bg-yellow-300 px-5 py-2.5 text-sm font-bold shadow-[3px_3px_0_0_#0F172A]" data-testid="teacher-classes-link">
+          <MessagesSquare className="h-4 w-4" /> Kelas Privat Saya
         </Link>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">

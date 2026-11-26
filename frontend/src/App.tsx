@@ -8,10 +8,11 @@ import ProductDetail from "@/pages/ProductDetail";
 import { SignInPage, SignUpPage } from "@/pages/AuthPages";
 import StudentDashboard from "@/pages/StudentDashboard";
 import TeacherStudio from "@/pages/TeacherStudio";
-import Forum from "@/pages/Forum";
 import AdminPanel from "@/pages/AdminPanel";
 import PaymentSuccess from "@/pages/PaymentSuccess";
 import CodingStudio from "@/pages/CodingStudio";
+import Classes from "@/pages/Classes";
+import ClassRoom from "@/pages/ClassRoom";
 
 function NotFound() {
   return (
@@ -34,7 +35,8 @@ export default function App() {
           <Route path="/sign-in/*" element={<SignInPage />} />
           <Route path="/sign-up/*" element={<SignUpPage />} />
           <Route path="/belajar" element={<RequireRole roles={["siswa", "guru", "admin"]}><StudentDashboard /></RequireRole>} />
-          <Route path="/forum" element={<RequireRole roles={["siswa", "guru", "admin"]}><Forum /></RequireRole>} />
+          <Route path="/kelas" element={<RequireRole roles={["siswa", "guru", "admin"]}><Classes /></RequireRole>} />
+          <Route path="/kelas/:id" element={<RequireRole roles={["siswa", "guru", "admin"]}><ClassRoom /></RequireRole>} />
           <Route path="/guru" element={<RequireRole roles={["guru", "admin"]}><TeacherStudio /></RequireRole>} />
           <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
           <Route path="/coding" element={<RequireRole roles={["siswa", "guru", "admin"]}><CodingStudio /></RequireRole>} />

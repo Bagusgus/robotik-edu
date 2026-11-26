@@ -118,7 +118,7 @@ export default function ProductDetail() {
             </div>
             <ul className="mt-6 space-y-2 text-sm text-slate-600">
               <li>✔ Akses selamanya setelah pembelian</li>
-              <li>✔ Bisa ditanyakan di Forum Konsultasi</li>
+              <li>✔ Bisa dipelajari bersama guru di Kelas Privat</li>
               <li>✔ Pembayaran aman via Stripe</li>
             </ul>
           </aside>

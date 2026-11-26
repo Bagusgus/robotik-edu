@@ -144,3 +144,50 @@ export interface ToolchainStatus {
   installing: boolean;
   error: string;
 }
+
+// Private classes — mirrors backend/routers/classes.py
+export type ClassStatus = "requested" | "scheduled" | "active" | "ended" | "declined";
+
+export interface Classroom {
+  id: string;
+  title: string;
+  note: string;
+  teacher_id: string;
+  teacher_name: string;
+  student_id: string;
+  student_name: string;
+  scheduled_at: string;
+  status: ClassStatus;
+  created_by: string;
+  created_at: string;
+  started_at: string;
+  ended_at: string;
+}
+
+export interface ClassProject {
+  blocks_json: string;
+  code: string;
+  mode: "live" | "upload";
+  board: CodingBoard;
+  editor: "block" | "text";
+}
+
+export interface ClassDetail extends Classroom {
+  project: ClassProject;
+}
+
+export interface ClassMessage {
+  id: string;
+  class_id: string;
+  user_id: string;
+  author_name: string;
+  author_role: string;
+  text: string;
+  created_at: string;
+}
+
+export interface Person {
+  user_id: string;
+  name: string;
+  email: string;
+}

@@ -15,7 +15,7 @@ load_dotenv(ROOT_DIR / '.env')
 from lib.db import client, ensure_indexes
 from lib.auth import move_retired_roles
 from clerk_auth import clerk_router
-from routers import products, users, forum, payments, coding
+from routers import products, users, payments, coding, classes
 from lib import arduino
 
 
@@ -44,7 +44,7 @@ async def root():
 
 api_router.include_router(products.router)
 api_router.include_router(users.router)
-api_router.include_router(forum.router)
+api_router.include_router(classes.router)
 api_router.include_router(payments.router)
 api_router.include_router(coding.router)
 

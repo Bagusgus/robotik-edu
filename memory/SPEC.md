@@ -4,8 +4,8 @@ Indonesian-language robotics education web app (kids 5-18) selling ebooks & vide
 
 ## Roles & access (Emergent-managed Clerk: Google + email/password)
 - Guest (no login): landing `/`, catalog `/katalog`, product detail `/produk/:id` (content locked), buy → redirected to sign-in.
-- siswa (default for every new sign-up): `/belajar` (library = purchased + free products), `/forum`, buy via Stripe.
-- guru (set by admin): `/guru` Studio — CRUD own products (ebook/video via URLs), access all content, forum (can delete messages).
+- siswa (default for every new sign-up): `/belajar` (library = purchased + free products), `/coding`, `/kelas`, buy via Stripe.
+- guru (set by admin): `/guru` Studio — CRUD own products (ebook/video via URLs), access all content, private classes.
 - admin (`ADMIN_EMAIL` in backend/.env = baguskurniawan361@gmail.com, auto-admin on first verified sign-in): `/admin` tabs Ringkasan(stats), Pengguna & Peran (change role incl. promote to admin; last admin cannot be demoted → 409), Semua Materi (CRUD all), Transaksi.
 - Roles stored in `db.users` keyed by Clerk user_id; `lib/auth.py` (ROLES admin>guru>siswa, require_role).
 
@@ -13,11 +13,11 @@ Indonesian-language robotics education web app (kids 5-18) selling ebooks & vide
 - products: id, title, description, type(ebook|video), age_group(5-8|9-13|14-18), price(IDR float, 0=free), cover_url, content_url (never in public endpoints), owner_id, teacher_name, published, created_at(ISO str)
 - purchases: user_id, product_id (unique pair), session_id
 - payment_transactions: session_id, user_id, user_email, product_id, product_title, amount, currency=idr, status, payment_status(pending|paid|expired)
-- forum_messages: id, user_id, author_name, author_role, text, created_at — single shared room, polled every 4s
+- (Forum REMOVED — old forum_messages collection left untouched, no routes.)
 - users: user_id, email, name, role, env, created_at
 
 ## API (/api)
-GET /products, /products/{id}, /products/{id}/access (auth), /products/mine (guru/admin), POST/PUT/DELETE /products (guru own / admin all), GET /me, /me/library, GET/POST/DELETE /forum/messages, GET /users, PATCH /users/{id}/role, GET /admin/stats, /admin/transactions, POST /payments/checkout, GET /payments/status/{sid}, POST /webhook/stripe, GET /clerk/config.
+GET /products, /products/{id}, /products/{id}/access (auth), /products/mine (guru/admin), POST/PUT/DELETE /products (guru own / admin all), GET /me, /me/library, GET /users, PATCH /users/{id}/role, GET /admin/stats, /admin/transactions, POST /payments/checkout, GET /payments/status/{sid}, POST /webhook/stripe, GET /clerk/config.
 
 ## Payments
 Stripe Checkout via emergentintegrations, shared test key `STRIPE_API_KEY=sk_test_emergent` (Indonesia not supported for claimable sandbox). Price server-side, currency IDR. Success → `/pembayaran/sukses?session_id=...` polls status, grants purchase. `stripe.ca_bundle_path = certifi.where()` is required in routers/payments.py.
@@ -33,3 +33,9 @@ Stripe Checkout via emergentintegrations, shared test key `STRIPE_API_KEY=sk_tes
 - Toolchain: `backend/lib/arduino.py` auto-downloads arduino-cli (x86_64/ARM64) + arduino:avr + Servo/Firmata into ARDUINO_HOME (~/.roboedu-arduino) at startup; GET /api/arduino/status. Only `#include <Name.h>` allowed (400 otherwise).
 - Projects: `coding_projects` (id, owner_id, name, board, mode, editor, blocks_json, code, timestamps) — GET/POST /api/projects, GET/PUT/DELETE /api/projects/{id}, owner-scoped.
 - Web Serial requires desktop Chrome/Edge; real-hardware flashing has NOT been verified in CI (no device).
+
+## Kelas Privat (`/kelas`, `/kelas/:id`) — 1 guru + 1 siswa, admin monitors
+- `classes`: id, title, note, teacher_id/name, student_id/name, scheduled_at, status requested|scheduled|active|ended|declined, created_by, started_at, ended_at, project{blocks_json, code, mode, board, editor}. `class_messages`: id, class_id, user_id, author_name, author_role(teacher|student), text, created_at.
+- Create (POST /api/classes): guru picks student → scheduled; siswa picks teacher → requested (teacher accept/decline); admin picks both → scheduled. GET /api/directory?role=guru|siswa (siswa cannot list siswa). POST /classes/{id}/accept|decline (teacher/admin), /start (teacher only), /end (teacher/admin). GET /classes, /classes/{id}, /classes/{id}/messages (participants + admin).
+- WebSocket `/api/ws/classes/{id}?token=<Clerk JWT>` (routers/classes.py, in-memory rooms, single worker): roles teacher/student/observer(admin). Relays: WebRTC signalling (`signal`, `voice_hello/bye`, STUN only, no TURN), `blockly_event`/`code`/`settings`/`sync_request`/`sync_state` (two-way co-editing), `command` run/stop/upload (teacher→student device), `console`/`stage` (student→others), `save` (autosave project every 8s), `chat` (persisted; only while status=active, observers read-only).
+- Frontend: lib/classroom/room.ts (ClassSocket, VoiceMesh), pages/Classes.tsx, pages/ClassRoom.tsx (voice controls, floating chat popup, CodingStudio with `collab` bridge; studio read-only unless class active; admin = observer + listen-only voice).

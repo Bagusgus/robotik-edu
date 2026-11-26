@@ -21,7 +21,7 @@ function useNavItems(): NavItem[] {
   if (me) {
     items.push({ to: "/belajar", label: "Ruang Belajar", testid: "nav-learning" });
     items.push({ to: "/coding", label: "Coding Studio", testid: "nav-coding" });
-    items.push({ to: "/forum", label: "Forum", testid: "nav-forum" });
+    items.push({ to: "/kelas", label: "Kelas Privat", testid: "nav-classes" });
     if (me.role === "guru" || me.role === "admin") items.push({ to: "/guru", label: "Studio Guru", testid: "nav-teacher" });
     if (me.role === "admin") items.push({ to: "/admin", label: "Admin", testid: "nav-admin" });
   }
@@ -142,7 +142,7 @@ export default function Layout() {
             <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">Jelajahi</p>
             <ul className="mt-3 space-y-2 text-sm">
               <li><Link to="/katalog" className="hover:text-white">Katalog Materi</Link></li>
-              <li><Link to="/forum" className="hover:text-white">Forum Konsultasi</Link></li>
+              <li><Link to="/kelas" className="hover:text-white">Kelas Privat</Link></li>
               <li><Link to="/belajar" className="hover:text-white">Ruang Belajar</Link></li>
             </ul>
           </div>

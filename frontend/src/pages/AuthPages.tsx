@@ -18,7 +18,7 @@ function AuthShell({ children, title, text }: { children: React.ReactNode; title
 
 export function SignInPage() {
   return (
-    <AuthShell title="Selamat datang kembali, Robot Builder!" text="Masuk untuk melanjutkan belajar, membuka materi, dan bertanya di forum.">
+    <AuthShell title="Selamat datang kembali, Robot Builder!" text="Masuk untuk melanjutkan belajar, membuka materi, dan ikut kelas privat.">
       <SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" withSignUp />
     </AuthShell>
   );
