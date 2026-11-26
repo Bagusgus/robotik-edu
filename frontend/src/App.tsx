@@ -11,6 +11,7 @@ import TeacherStudio from "@/pages/TeacherStudio";
 import Forum from "@/pages/Forum";
 import AdminPanel from "@/pages/AdminPanel";
 import PaymentSuccess from "@/pages/PaymentSuccess";
+import CodingStudio from "@/pages/CodingStudio";
 
 function NotFound() {
   return (
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="/forum" element={<RequireRole roles={["siswa", "guru", "admin"]}><Forum /></RequireRole>} />
           <Route path="/guru" element={<RequireRole roles={["guru", "admin"]}><TeacherStudio /></RequireRole>} />
           <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
+          <Route path="/coding" element={<RequireRole roles={["siswa", "guru", "admin"]}><CodingStudio /></RequireRole>} />
           <Route path="/pembayaran/sukses" element={<PaymentSuccess />} />
           <Route path="*" element={<NotFound />} />
         </Route>

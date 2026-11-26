@@ -24,3 +24,12 @@ Stripe Checkout via emergentintegrations, shared test key `STRIPE_API_KEY=sk_tes
 
 ## Seed (`python backend/seed.py`, idempotent)
 8 products seed-1..seed-8 by "Kak Farhan" (owner seed-teacher). Free: seed-1 (ebook 5-8), seed-7 (ebook 9-13). Paid e.g. seed-3 Rp75.000, seed-4 Rp120.000. Welcome forum message seed-welcome.
+
+## Coding Studio (`/coding`, all logged-in roles) — PictoBlox-style
+- Blockly (zelos renderer, Indonesian) + text editor (CodeMirror). Boards: Uno, Nano, Nano (old bootloader), Mega 2560 (`src/lib/coding/boards.ts`).
+- **Mode Live**: hat "ketika 🚩 diklik"; blocks → JS (`toLiveJs`) run in browser (`runtime.ts`) against Firmata over Web Serial @57600 (`firmata.ts`) + Scratch-like stage sprite (move/turn/goto/say). Without a board, pin commands are skipped (simulation). "Pasang Firmware Live" compiles StandardFirmata on the server and flashes it.
+- **Mode Upload**: hat "ketika Arduino menyala"; blocks → Arduino C++ (`toArduino`, statements before "selamanya" → setup, forever body → loop). POST /api/arduino/compile (arduino-cli, server) → Intel HEX → flashed from browser via STK500v1 (Uno/Nano) or STK500v2 (Mega) (`uploader.ts`). Then Serial Monitor @9600 in the console.
+- Text mode: C++ (upload) or JS with digitalWrite/analogWrite/servoWrite/digitalRead/analogRead/wait/move/turn/goTo/say/print (live).
+- Toolchain: `backend/lib/arduino.py` auto-downloads arduino-cli (x86_64/ARM64) + arduino:avr + Servo/Firmata into ARDUINO_HOME (~/.roboedu-arduino) at startup; GET /api/arduino/status. Only `#include <Name.h>` allowed (400 otherwise).
+- Projects: `coding_projects` (id, owner_id, name, board, mode, editor, blocks_json, code, timestamps) — GET/POST /api/projects, GET/PUT/DELETE /api/projects/{id}, owner-scoped.
+- Web Serial requires desktop Chrome/Edge; real-hardware flashing has NOT been verified in CI (no device).

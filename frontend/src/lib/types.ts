@@ -104,3 +104,43 @@ export interface AdminStats {
   paid_count: number;
   pending_count: number;
 }
+
+// Coding Studio — mirrors backend/routers/coding.py
+export type CodingBoard = "uno" | "nano" | "nano_old" | "mega";
+
+export interface CodingProjectIn {
+  name: string;
+  board: CodingBoard;
+  mode: "live" | "upload";
+  editor: "block" | "text";
+  blocks_json: string;
+  code: string;
+}
+
+export interface CodingProject extends CodingProjectIn {
+  id: string;
+  owner_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CodingProjectSummary {
+  id: string;
+  name: string;
+  board: CodingBoard;
+  mode: "live" | "upload";
+  editor: "block" | "text";
+  updated_at: string;
+}
+
+export interface CompileOut {
+  ok: boolean;
+  hex: string;
+  log: string;
+}
+
+export interface ToolchainStatus {
+  ready: boolean;
+  installing: boolean;
+  error: string;
+}

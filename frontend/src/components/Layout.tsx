@@ -20,7 +20,8 @@ function useNavItems(): NavItem[] {
   ];
   if (me) {
     items.push({ to: "/belajar", label: "Ruang Belajar", testid: "nav-learning" });
-    items.push({ to: "/forum", label: "Forum Konsultasi", testid: "nav-forum" });
+    items.push({ to: "/coding", label: "Coding Studio", testid: "nav-coding" });
+    items.push({ to: "/forum", label: "Forum", testid: "nav-forum" });
     if (me.role === "guru" || me.role === "admin") items.push({ to: "/guru", label: "Studio Guru", testid: "nav-teacher" });
     if (me.role === "admin") items.push({ to: "/admin", label: "Admin", testid: "nav-admin" });
   }
