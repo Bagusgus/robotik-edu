@@ -32,18 +32,26 @@ PRODUCTS = [
      "Kumpulan lembar kerja gratis: teka-teki logika, mewarnai rangkaian, dan eksperimen sains di rumah."),
     ("seed-8", "Persiapan Lomba Robotik Nasional", "video", "14-18", 250000, "workshop",
      "Strategi, desain mekanik, tuning PID, dan manajemen tim untuk menghadapi kompetisi robotik tingkat nasional."),
+    ("seed-9", "Kelas Privat Coba Gratis: Robot Pertama", "class", "5-8", 0, "mascot",
+     "Sesi privat 1:1 gratis 45 menit bersama Teacher: kenalan dengan Coding Studio dan menyalakan LED pertama."),
+    ("seed-10", "Kelas Privat Arduino 1:1 (4 sesi)", "class", "9-13", 300000, "coder",
+     "Belajar langsung 1:1 dengan Teacher lewat suara dan Coding Studio bersama: sensor, servo, dan proyek robot mini."),
 ]
 
 
 async def main():
     await ensure_indexes()
+    guru = await db.users.find_one({"role": "guru"}, {"_id": 0})  # demo class products belong to a real Teacher
     for i, (pid, title, typ, age, price, img, desc) in enumerate(PRODUCTS):
         await db.products.update_one(
             {"id": pid},
             {"$set": {
                 "id": pid, "title": title, "type": typ, "age_group": age, "price": float(price),
-                "cover_url": IMG[img], "content_url": PDF if typ == "ebook" else VIDEO,
-                "description": desc, "owner_id": OWNER, "teacher_name": TEACHER, "published": True,
+                "cover_url": IMG[img], "content_url": PDF if typ == "ebook" else VIDEO if typ == "video" else "",
+                "preview_pages": [1] if typ == "ebook" else [],
+                "description": desc, "published": True,
+                "owner_id": guru["user_id"] if typ == "class" and guru else OWNER,
+                "teacher_name": (guru.get("name") or TEACHER) if typ == "class" and guru else TEACHER,
                 "created_at": f"2026-01-{10 + i:02d}T08:00:00+00:00",
             }},
             upsert=True,

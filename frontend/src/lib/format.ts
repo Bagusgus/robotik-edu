@@ -1,6 +1,6 @@
 import type { AgeGroup, ProductType, Role } from "@/lib/types";
 
-export const TYPE_LABEL: Record<ProductType, string> = { ebook: "Ebook", video: "Video Tutorial" };
+export const TYPE_LABEL: Record<ProductType, string> = { ebook: "Ebook", video: "Video Tutorial", class: "Kelas Privat" };
 
 export const AGE_LABEL: Record<AgeGroup, string> = {
   "5-8": "Usia 5-8 · Junior",
@@ -8,7 +8,7 @@ export const AGE_LABEL: Record<AgeGroup, string> = {
   "14-18": "Usia 14-18 · Master",
 };
 
-export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", guru: "Guru", siswa: "Siswa" };
+export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", guru: "Teacher", siswa: "Student" };
 
 export const ROLE_BADGE: Record<string, string> = {
   admin: "bg-rose-100 text-rose-700 border-rose-200",

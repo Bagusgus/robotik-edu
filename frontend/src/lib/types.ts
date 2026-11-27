@@ -1,5 +1,5 @@
 // Hand-written mirrors of backend/models/schemas.py — keep in sync.
-export type ProductType = "ebook" | "video";
+export type ProductType = "ebook" | "video" | "class";
 export type AgeGroup = "5-8" | "9-13" | "14-18";
 export type Role = "admin" | "guru" | "siswa";
 
@@ -12,6 +12,7 @@ export interface ProductIn {
   cover_url: string;
   content_url: string;
   published: boolean;
+  preview_pages: number[];
 }
 
 export interface Product {
@@ -26,6 +27,7 @@ export interface Product {
   teacher_name: string;
   published: boolean;
   created_at: string;
+  preview_pages: number[];
 }
 
 export interface ProductFull extends Product {
@@ -43,6 +45,11 @@ export interface Me {
   email: string;
   name: string;
   role: Role;
+  real_role: Role;
+  age: number | null;
+  region: string;
+  teacher_request: string;
+  can_use_hardware: boolean;
 }
 
 export interface UserRow {
@@ -51,6 +58,7 @@ export interface UserRow {
   name: string;
   role: Role;
   created_at: string;
+  teacher_request: string;
 }
 
 export interface UsersPage {
@@ -190,4 +198,20 @@ export interface Person {
   user_id: string;
   name: string;
   email: string;
+}
+
+export interface PersonClassStats {
+  user_id: string;
+  name: string;
+  email: string;
+  region: string;
+  total: number;
+  active: number;
+  scheduled: number;
+  classes: Classroom[];
+}
+
+export interface ClassStats {
+  students: PersonClassStats[];
+  teachers: PersonClassStats[];
 }

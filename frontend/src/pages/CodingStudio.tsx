@@ -27,6 +27,8 @@ import { runLive, type RunHandle } from "@/lib/coding/runtime";
 import { stage } from "@/lib/coding/stage";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useMe } from "@/hooks/useMe";
+import { Lock } from "lucide-react";
 import type { RoomMsg } from "@/lib/classroom/room";
 
 type Mode = "live" | "upload";
@@ -102,6 +104,8 @@ export interface CollabBridge {
 
 export default function CodingStudio({ collab }: { collab?: CollabBridge }) {
   const qc = useQueryClient();
+  const { me } = useMe();
+  const canHardware = !!me?.can_use_hardware;
   const readOnly = collab?.role === "observer";
   const isTeacher = collab?.role === "teacher";
   const isStudent = collab?.role === "student";
@@ -134,6 +138,7 @@ export default function CodingStudio({ collab }: { collab?: CollabBridge }) {
   const toolchain = useQuery({
     queryKey: ["arduino-status"],
     queryFn: () => apiGet<ToolchainStatus>("/arduino/status"),
+    enabled: !!me,
     refetchInterval: (q) => (q.state.data?.ready ? false : 4000),
   });
   const projects = useQuery({
@@ -575,7 +580,11 @@ export default function CodingStudio({ collab }: { collab?: CollabBridge }) {
             <span className={cn("h-2 w-2 rounded-full", connected ? "bg-emerald-500" : busy ? "bg-amber-400 animate-pulse" : "bg-slate-400")} />
             {CONN_LABEL[conn]}
           </span>
-          {isTeacher || readOnly ? null : connected ? (
+          {isTeacher || readOnly ? null : !canHardware ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800" data-testid="coding-hardware-locked">
+              <Lock className="h-3.5 w-3.5" /> {me ? "Arduino terkunci — beli kelas/materi untuk membuka" : "Masuk untuk memakai Arduino"}
+            </span>
+          ) : connected ? (
             <Button variant="outline" size="sm" className="rounded-full" onClick={() => void disconnect()} data-testid="coding-disconnect-button">
               <Plug className="mr-1 h-4 w-4" /> Putuskan
             </Button>
@@ -584,7 +593,7 @@ export default function CodingStudio({ collab }: { collab?: CollabBridge }) {
               <Usb className="mr-1 h-4 w-4" /> Hubungkan USB
             </Button>
           )}
-          {!collab && (<>
+          {!collab && me && (<>
           <Button variant="outline" size="sm" className="rounded-full" onClick={newProject} data-testid="coding-new-button">
             <FilePlus2 className="mr-1 h-4 w-4" /> Baru
           </Button>
@@ -680,7 +689,7 @@ export default function CodingStudio({ collab }: { collab?: CollabBridge }) {
           ) : (
             <div className="flex min-h-0 flex-col rounded-2xl border-2 border-slate-200 bg-white p-3">
               <div className="mb-2 flex flex-wrap items-center gap-2">
-                <Button onClick={() => void uploadSketch()} disabled={busy || readOnly} className="rounded-full bg-orange-500 hover:bg-orange-600" data-testid="coding-upload-button">
+                <Button onClick={() => void uploadSketch()} disabled={busy || readOnly || (!canHardware && !isTeacher)} className="rounded-full bg-orange-500 hover:bg-orange-600" data-testid="coding-upload-button">
                   <Upload className="mr-1 h-4 w-4" /> {isTeacher ? "Upload di perangkat siswa" : "Upload ke Arduino"}
                 </Button>
                 <Button variant="outline" size="sm" className="rounded-full" onClick={downloadIno} data-testid="coding-download-ino">

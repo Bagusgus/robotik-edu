@@ -63,7 +63,9 @@ async def current_member(user: dict = Depends(require_user)) -> dict:
         )
     if member.get("env") != ENV:
         await db.users.update_one({"user_id": uid}, {"$set": {"env": ENV}})
-    return {**member, "env": ENV, "role": effective_role(member["role"])}
+    real = effective_role(member["role"])
+    role = member.get("view_as") if real == "admin" and member.get("view_as") in ("guru", "siswa") else real
+    return {**member, "env": ENV, "role": role, "real_role": real}
 
 
 def require_role(*roles: str):

@@ -15,8 +15,8 @@ function Stats() {
   const { data } = useQuery({ queryKey: ["admin-stats"], queryFn: () => apiGet<AdminStats>("/admin/stats") });
   const cards = [
     { icon: Users, label: "Total Pengguna", value: data?.total_users, tone: "bg-indigo-100 text-indigo-700" },
-    { icon: GraduationCap, label: "Siswa", value: data?.total_siswa, tone: "bg-sky-100 text-sky-700" },
-    { icon: ShieldCheck, label: "Guru / Admin", value: data ? `${data.total_guru} / ${data.total_admin}` : undefined, tone: "bg-amber-100 text-amber-800" },
+    { icon: GraduationCap, label: "Student", value: data?.total_siswa, tone: "bg-sky-100 text-sky-700" },
+    { icon: ShieldCheck, label: "Teacher / Admin", value: data ? `${data.total_guru} / ${data.total_admin}` : undefined, tone: "bg-amber-100 text-amber-800" },
     { icon: BookOpen, label: "Ebook", value: data?.total_ebooks, tone: "bg-orange-100 text-orange-700" },
     { icon: PlayCircle, label: "Video", value: data?.total_videos, tone: "bg-cyan-100 text-cyan-700" },
     { icon: Wallet, label: "Omset (lunas)", value: data ? rupiah(data.revenue) : undefined, tone: "bg-emerald-100 text-emerald-700" },
@@ -55,7 +55,7 @@ function UsersTable() {
   return (
     <div className="rounded-3xl border-2 border-slate-200 bg-white p-5">
       <p className="mb-4 text-sm text-slate-600">
-        Pendaftar baru otomatis menjadi <b>Siswa</b>. Ubah peran menjadi <b>Guru</b> atau tambahkan <b>Admin</b> baru di sini.
+        Pendaftar baru otomatis menjadi <b>Student</b>. Ubah peran menjadi <b>Teacher</b> atau tambahkan <b>Admin</b> baru di sini.
         Pengguna harus mendaftar/masuk terlebih dahulu agar muncul di daftar.
       </p>
       <Table data-testid="admin-users-table">
@@ -72,6 +72,7 @@ function UsersTable() {
             <TableRow key={u.user_id} data-testid={`admin-user-row-${u.user_id}`}>
               <TableCell className="font-semibold">
                 {u.name || "-"} {u.user_id === me?.user_id && <Badge variant="outline">Anda</Badge>}
+                {u.teacher_request === "pending" && <Badge className="ml-1 bg-amber-500" data-testid={`admin-teacher-request-${u.user_id}`}>Minta jadi Teacher</Badge>}
               </TableCell>
               <TableCell>{u.email}</TableCell>
               <TableCell className="text-xs text-slate-500">{formatDate(u.created_at)}</TableCell>

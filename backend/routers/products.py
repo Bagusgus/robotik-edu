@@ -1,5 +1,10 @@
+import io
 import uuid
 from typing import Optional
+
+import httpx
+from fastapi.responses import Response
+from pypdf import PdfReader, PdfWriter
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -17,7 +22,7 @@ async def has_purchase(user_id: str, product_id: str) -> bool:
 @router.get("/products", response_model=list[Product])
 async def list_products(type: Optional[str] = None, age: Optional[str] = None, q: Optional[str] = None):
     query: dict = {"published": True}
-    if type in ("ebook", "video"):
+    if type in ("ebook", "video", "class"):
         query["type"] = type
     if age in ("5-8", "9-13", "14-18"):
         query["age_group"] = age
@@ -46,17 +51,58 @@ async def product_access(product_id: str, member: dict = Depends(current_member)
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     if not doc or (not doc.get("published") and member["role"] != "admin" and doc["owner_id"] != member["user_id"]):
         raise HTTPException(status_code=404, detail="Materi tidak ditemukan")
+    if doc["type"] == "class":
+        owned = await has_purchase(member["user_id"], product_id)
+        return ProductAccess(has_access=owned, reason="purchased" if owned else "none")
     if doc["owner_id"] == member["user_id"]:
         reason = "owner"
     elif member["role"] in ("admin", "guru"):
         reason = "staff"
-    elif doc["price"] == 0:
+    elif doc["price"] == 0 and doc["type"] != "class":
         reason = "free"
     elif await has_purchase(member["user_id"], product_id):
         reason = "purchased"
     else:
         return ProductAccess(has_access=False, reason="none")
     return ProductAccess(has_access=True, reason=reason, content_url=doc["content_url"])
+
+
+_preview_cache: dict[str, bytes] = {}
+
+
+@router.get("/products/{product_id}/preview.pdf")
+async def ebook_preview(product_id: str):
+    """Only the teacher-chosen pages (max 10) — the full file never leaves the server."""
+    doc = await db.products.find_one({"id": product_id, "published": True, "type": "ebook"}, {"_id": 0})
+    pages = sorted({p for p in (doc or {}).get("preview_pages", []) if p >= 1})[:10]
+    if not doc or not pages:
+        raise HTTPException(status_code=404, detail="Pratinjau tidak tersedia")
+    key = f"{product_id}:{doc['content_url']}:{pages}"
+    if key not in _preview_cache:
+        try:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+                r = await c.get(doc["content_url"])
+                r.raise_for_status()
+            reader, writer = PdfReader(io.BytesIO(r.content)), PdfWriter()
+            for p in pages:
+                if p <= len(reader.pages):
+                    writer.add_page(reader.pages[p - 1])
+            buf = io.BytesIO()
+            writer.write(buf)
+            _preview_cache[key] = buf.getvalue()
+        except Exception:
+            raise HTTPException(status_code=502, detail="File ebook tidak dapat dibaca")
+    return Response(_preview_cache[key], media_type="application/pdf", headers={"Content-Disposition": "inline"})
+
+
+@router.post("/products/{product_id}/enroll")
+async def enroll_free(product_id: str, member: dict = Depends(current_member)):
+    from routers.classes import grant_product
+    doc = await db.products.find_one({"id": product_id, "published": True}, {"_id": 0})
+    if not doc or doc["price"] > 0:
+        raise HTTPException(status_code=400, detail="Hanya untuk materi/kelas gratis")
+    await grant_product(member["user_id"], doc, "free")
+    return {"ok": True}
 
 
 @router.post("/products", response_model=ProductFull, status_code=201)
@@ -94,7 +140,7 @@ async def delete_product(product_id: str, member: dict = Depends(require_role("g
 @router.get("/me/library", response_model=list[ProductFull])
 async def my_library(member: dict = Depends(current_member)):
     if member["role"] in ("admin", "guru"):
-        return await db.products.find({"published": True}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+        return await db.products.find({"published": True, "type": {"$ne": "class"}}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     owned = await db.purchases.distinct("product_id", {"user_id": member["user_id"]})
-    query = {"published": True, "$or": [{"id": {"$in": owned}}, {"price": 0}]}
+    query = {"published": True, "type": {"$ne": "class"}, "$or": [{"id": {"$in": owned}}, {"price": 0}]}
     return await db.products.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)

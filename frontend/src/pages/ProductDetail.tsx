@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, BookOpen, CheckCircle2, Lock, PlayCircle } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, Lock, PlayCircle, ShoppingCart, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ContentViewer from "@/components/ContentViewer";
 import { useMe } from "@/hooks/useMe";
@@ -10,6 +10,23 @@ import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import type { CheckoutOut, Product, ProductAccess } from "@/lib/types";
 import { AGE_LABEL, AGE_STYLE, TYPE_LABEL, rupiah } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+function EbookPreview({ p }: { p: Product }) {
+  return (
+    <div className="space-y-3" data-testid="ebook-preview">
+      <p className="text-sm font-semibold text-slate-600">Pratinjau gratis: halaman {p.preview_pages.join(", ")}</p>
+      <iframe src={`/api/products/${p.id}/preview.pdf`} title="Pratinjau ebook" className="h-[60vh] w-full rounded-2xl border-2 border-slate-200 bg-white" />
+      <div className="relative overflow-hidden rounded-2xl border-4 border-slate-900" data-testid="ebook-locked-cover">
+        <img src={p.cover_url} alt="" className="h-48 w-full object-cover blur-[2px]" />
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900/60 text-white">
+          <Lock className="h-8 w-8" />
+          <p className="font-bold">Halaman lainnya terkunci</p>
+          <p className="text-sm text-slate-200">Beli ebook ini untuk membuka seluruh halaman</p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function ProductDetail() {
   const { id = "" } = useParams();
@@ -28,6 +45,23 @@ export default function ProductDetail() {
     enabled: !!me,
   });
 
+  const qc = useQueryClient();
+  const enroll = useMutation({
+    mutationFn: () => apiPost(`/products/${id}/enroll`),
+    onSuccess: () => {
+      toast.success("Berhasil! Kelas muncul di Ruang Belajar.");
+      qc.invalidateQueries();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const addCart = useMutation({
+    mutationFn: () => apiPost(`/cart/${id}`),
+    onSuccess: () => {
+      toast.success("Ditambahkan ke keranjang");
+      qc.invalidateQueries({ queryKey: ["cart"] });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const checkout = useMutation({
     mutationFn: () => apiPost<CheckoutOut>("/payments/checkout", { product_id: id, origin_url: window.location.origin }),
     onSuccess: (r) => {
@@ -37,7 +71,7 @@ export default function ProductDetail() {
   });
 
   const p = product.data;
-  const Icon = p?.type === "video" ? PlayCircle : BookOpen;
+  const Icon = p?.type === "video" ? PlayCircle : p?.type === "class" ? Users : BookOpen;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -55,14 +89,16 @@ export default function ProductDetail() {
       {p && (
         <div className="mt-6 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
           <div className="space-y-6">
-            {access.data?.has_access && access.data.content_url ? (
+            {p.type === "ebook" && !access.data?.has_access && p.preview_pages?.length ? (
+              <EbookPreview p={p} />
+            ) : access.data?.has_access && access.data.content_url && p.type !== "class" ? (
               <ContentViewer type={p.type} url={access.data.content_url} title={p.title} />
             ) : (
               <div className="relative overflow-hidden rounded-[2rem] border-4 border-slate-900 shadow-[8px_8px_0_0_#0F172A]">
                 <img src={p.cover_url} alt={p.title} className="aspect-video w-full object-cover" />
                 <div className="absolute inset-0 flex items-center justify-center bg-slate-900/40">
                   <span className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-slate-900">
-                    <Lock className="h-4 w-4" /> Pratinjau — konten terkunci
+                    {p.type === "class" ? <Users className="h-4 w-4" /> : <Lock className="h-4 w-4" />} {p.type === "class" ? "Kelas privat 1:1 bersama Teacher" : "Pratinjau — konten terkunci"}
                   </span>
                 </div>
               </div>
@@ -77,7 +113,7 @@ export default function ProductDetail() {
 
           <aside className="h-fit rounded-3xl border-2 border-slate-900 bg-white p-6 shadow-[6px_6px_0_0_#0F172A] lg:sticky lg:top-24">
             <div className="flex flex-wrap gap-2">
-              <span className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-white", p.type === "ebook" ? "bg-orange-500" : "bg-sky-500")}>
+              <span className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-white", p.type === "ebook" ? "bg-orange-500" : p.type === "class" ? "bg-emerald-500" : "bg-sky-500")}>
                 <Icon className="h-3.5 w-3.5" /> {TYPE_LABEL[p.type]}
               </span>
               <span className={cn("rounded-full px-3 py-1 text-xs font-bold", AGE_STYLE[p.age_group])}>{AGE_LABEL[p.age_group]}</span>
@@ -103,22 +139,27 @@ export default function ProductDetail() {
                 <div className="h-12 animate-pulse rounded-full bg-slate-200" />
               ) : access.data?.has_access ? (
                 <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-800" data-testid="detail-has-access">
-                  <CheckCircle2 className="h-5 w-5" /> Anda sudah memiliki akses ke materi ini.
+                  <CheckCircle2 className="h-5 w-5" /> {p.type === "class" ? <span>Anda sudah terdaftar. <Link to="/belajar" className="underline">Buka Ruang Belajar</Link></span> : "Anda sudah memiliki akses ke materi ini."}
                 </div>
               ) : (
                 <Button
                   className="h-12 w-full rounded-full bg-orange-500 text-base shadow-[0_5px_0_0_#C2410C] transition-transform hover:bg-orange-600 active:translate-y-1 active:shadow-none"
-                  onClick={() => checkout.mutate()}
-                  disabled={checkout.isPending}
+                  onClick={() => (p.price === 0 ? enroll.mutate() : checkout.mutate())}
+                  disabled={checkout.isPending || enroll.isPending}
                   data-testid="detail-buy-button"
                 >
-                  {checkout.isPending ? "Mengarahkan ke pembayaran..." : `Beli Sekarang · ${rupiah(p.price)}`}
+                  {p.price === 0 ? "Ikuti Kelas Gratis" : checkout.isPending ? "Mengarahkan ke pembayaran..." : `Beli Sekarang · ${rupiah(p.price)}`}
+                </Button>
+              )}
+              {isSignedIn && me?.role === "siswa" && !access.data?.has_access && p.price > 0 && (
+                <Button variant="outline" className="mt-2 h-11 w-full rounded-full" onClick={() => addCart.mutate()} disabled={addCart.isPending} data-testid="detail-add-cart-button">
+                  <ShoppingCart className="mr-2 h-4 w-4" /> Tambah ke Keranjang
                 </Button>
               )}
             </div>
             <ul className="mt-6 space-y-2 text-sm text-slate-600">
               <li>✔ Akses selamanya setelah pembelian</li>
-              <li>✔ Bisa dipelajari bersama guru di Kelas Privat</li>
+              <li>✔ Bisa dipelajari bersama teacher di Kelas Privat</li>
               <li>✔ Pembayaran aman via Stripe</li>
             </ul>
           </aside>

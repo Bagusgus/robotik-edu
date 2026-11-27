@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { Show, UserButton } from "@clerk/react";
-import { Menu } from "lucide-react";
+import { Menu, ShoppingCart, UserRound } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiPatch } from "@/lib/api";
+import type { Me } from "@/lib/types";
 import { Toaster } from "@/components/ui/sonner";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { buttonVariants } from "@/components/ui/button";
@@ -18,11 +21,11 @@ function useNavItems(): NavItem[] {
     { to: "/", label: "Beranda", testid: "nav-home" },
     { to: "/katalog", label: "Katalog", testid: "nav-catalog" },
   ];
+  if (me) items.push({ to: "/belajar", label: "Ruang Belajar", testid: "nav-learning" });
+  items.push({ to: "/coding", label: "Coding Studio", testid: "nav-coding" });
   if (me) {
-    items.push({ to: "/belajar", label: "Ruang Belajar", testid: "nav-learning" });
-    items.push({ to: "/coding", label: "Coding Studio", testid: "nav-coding" });
     items.push({ to: "/kelas", label: "Kelas Privat", testid: "nav-classes" });
-    if (me.role === "guru" || me.role === "admin") items.push({ to: "/guru", label: "Studio Guru", testid: "nav-teacher" });
+    if (me.role === "guru" || me.role === "admin") items.push({ to: "/guru", label: "Studio Teacher", testid: "nav-teacher" });
     if (me.role === "admin") items.push({ to: "/admin", label: "Admin", testid: "nav-admin" });
   }
   return items;
@@ -30,8 +33,31 @@ function useNavItems(): NavItem[] {
 
 function navClass({ isActive }: { isActive: boolean }) {
   return cn(
-    "rounded-full px-3.5 py-2 text-sm font-semibold transition-colors duration-200",
+    "whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold transition-colors duration-200",
     isActive ? "bg-indigo-600 text-white shadow-sm" : "text-slate-600 hover:bg-indigo-50 hover:text-indigo-700",
+  );
+}
+
+function ViewAs() {
+  const { me } = useMe();
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: (role: string) => apiPatch<Me>("/me/view-as", { role }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+  if (me?.real_role !== "admin") return null;
+  return (
+    <select
+      value={me.role}
+      onChange={(e) => set.mutate(e.target.value)}
+      className="h-8 rounded-full border-2 border-rose-200 bg-rose-50 px-2 text-xs font-bold text-rose-700"
+      data-testid="admin-view-as-select"
+      title="Mode uji coba: lihat aplikasi sebagai peran lain"
+    >
+      <option value="admin">Lihat sebagai: Admin</option>
+      <option value="guru">Lihat sebagai: Teacher</option>
+      <option value="siswa">Lihat sebagai: Student</option>
+    </select>
   );
 }
 
@@ -52,6 +78,15 @@ function AuthControls() {
         </Link>
       </Show>
       <Show when="signed-in">
+        <ViewAs />
+        {me?.role === "siswa" && (
+          <Link to="/keranjang" className={buttonVariants({ variant: "ghost", size: "icon" })} data-testid="header-cart-link" aria-label="Keranjang">
+            <ShoppingCart className="h-5 w-5" />
+          </Link>
+        )}
+        <Link to="/profil" className={buttonVariants({ variant: "ghost", size: "icon" })} data-testid="header-profile-link" aria-label="Profil">
+          <UserRound className="h-5 w-5" />
+        </Link>
         {me && (
           <span
             data-testid="header-role-badge"
@@ -81,7 +116,7 @@ export default function Layout() {
               RoboEdu<span className="text-orange-500">Kids</span>
             </span>
           </Link>
-          <nav className="ml-4 hidden items-center gap-1 lg:flex">
+          <nav className="ml-2 hidden items-center gap-0.5 xl:flex">
             {items.map((i) => (
               <NavLink key={i.to} to={i.to} end={i.to === "/"} className={navClass} data-testid={i.testid}>
                 {i.label}
@@ -92,7 +127,7 @@ export default function Layout() {
             <AuthControls />
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger
-                className={cn(buttonVariants({ variant: "outline", size: "icon" }), "lg:hidden")}
+                className={cn(buttonVariants({ variant: "outline", size: "icon" }), "xl:hidden")}
                 data-testid="mobile-menu-button"
                 aria-label="Buka menu"
               >

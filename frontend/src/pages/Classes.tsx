@@ -76,7 +76,7 @@ function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChang
       <DialogContent data-testid="class-create-dialog">
         <DialogHeader>
           <DialogTitle>{role === "siswa" ? "Pesan Kelas Privat" : "Jadwalkan Kelas Privat"}</DialogTitle>
-          <DialogDescription>Kelas privat berisi 1 guru dan 1 siswa, dengan suara, chat, dan Coding Studio bersama.</DialogDescription>
+          <DialogDescription>Kelas privat berisi 1 teacher dan 1 student, dengan suara, chat, dan Coding Studio bersama.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
           <div className="grid gap-1.5">
@@ -85,13 +85,13 @@ function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChang
           </div>
           {role !== "guru" && (
             <div className="grid gap-1.5">
-              <Label>Guru</Label>
+              <Label>Teacher</Label>
               <PersonSelect role="guru" value={teacher} onChange={setTeacher} testid="class-form-teacher" />
             </div>
           )}
           {role !== "siswa" && (
             <div className="grid gap-1.5">
-              <Label>Siswa</Label>
+              <Label>Student</Label>
               <PersonSelect role="siswa" value={student} onChange={setStudent} testid="class-form-student" />
             </div>
           )}
@@ -137,7 +137,7 @@ export default function Classes() {
             {role === "admin" ? "Pemantauan Admin" : "Belajar 1:1 bersama guru"}
           </p>
           <h1 className="mt-1 text-3xl font-extrabold text-slate-900 sm:text-4xl" data-testid="classes-title">Kelas Privat</h1>
-          <p className="mt-1 text-slate-600">Suara langsung, chat, dan Coding Studio bersama — guru bisa ikut mengedit & menjalankan program siswa.</p>
+          <p className="mt-1 text-slate-600">Suara langsung, chat, dan Coding Studio bersama — teacher bisa ikut mengedit & menjalankan program student.</p>
         </div>
         <Button onClick={() => setOpen(true)} className="rounded-full bg-orange-500 hover:bg-orange-600" data-testid="class-create-button">
           <CalendarPlus className="mr-1 h-4 w-4" /> {role === "siswa" ? "Pesan Kelas" : "Jadwalkan Kelas"}
@@ -166,7 +166,7 @@ export default function Classes() {
                 </span>
               </div>
               <p className="mt-2 text-sm text-slate-600">
-                Guru: <b>{c.teacher_name}</b> · Siswa: <b>{c.student_name}</b>
+                Teacher: <b>{c.teacher_name}</b> · Student: <b>{c.student_name}</b>
               </p>
               <p className="text-sm text-slate-500">Jadwal: {formatDate(c.scheduled_at)}</p>
               {c.note && <p className="mt-1 text-sm italic text-slate-500">"{c.note}"</p>}

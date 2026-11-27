@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useMe } from "@/hooks/useMe";
 import { useAuth } from "@clerk/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -15,12 +16,12 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Peer = { peer_id: string; user_id: string; name: string; role: string };
-const ROLE_NAME: Record<string, string> = { teacher: "Guru", student: "Siswa", observer: "Admin (pantau)" };
+const ROLE_NAME: Record<string, string> = { teacher: "Teacher", student: "Student", observer: "Admin (pantau)" };
 
 function ChatPopup({
-  messages, canSend, title, onSend, myId,
-}: { messages: ClassMessage[]; canSend: boolean; title: string; onSend: (t: string) => void; myId: string }) {
-  const [open, setOpen] = useState(false);
+  messages, canSend, title, onSend, myId, initialOpen,
+}: { messages: ClassMessage[]; canSend: boolean; title: string; onSend: (t: string) => void; myId: string; initialOpen: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
   const [text, setText] = useState("");
   const [seen, setSeen] = useState(0);
   const end = useRef<HTMLDivElement>(null);
@@ -97,6 +98,8 @@ function ChatPopup({
 export default function ClassRoom() {
   const { id = "" } = useParams();
   const { getToken, userId } = useAuth();
+  const { me } = useMe();
+  const [params] = useSearchParams();
   const qc = useQueryClient();
   const detail = useQuery({ queryKey: ["class", id], queryFn: () => apiGet<ClassDetail>(`/classes/${id}`) });
   const history = useQuery({ queryKey: ["class-messages", id], queryFn: () => apiGet<ClassMessage[]>(`/classes/${id}/messages`) });
@@ -131,6 +134,10 @@ export default function ClassRoom() {
       else if (m.type === "voice_bye") mesh.drop(m.from);
       else if (m.type === "signal") void mesh.onSignal(m.from, m.data);
       else if (m.type === "error") toast.error(m.detail);
+      else if (m.type === "mute") {
+        mesh.setMuted(true);
+        toast.info(`Mikrofon Anda dimatikan oleh ${m.by === "teacher" ? "Teacher" : "Admin"}`);
+      }
       else if (m.type === "closed" && m.code >= 4400) toast.error("Tidak punya akses ke kelas ini");
     });
     void getToken().then((t) => {
@@ -183,7 +190,7 @@ export default function ClassRoom() {
 
   const messages = [...(history.data ?? []), ...live.filter((m) => !history.data?.some((h) => h.id === m.id))];
   const c = detail.data;
-  const chatTitle = !c ? "Chat" : role === "student" ? `Chat dengan ${c.teacher_name} (Guru)` : role === "teacher" ? `Chat dengan ${c.student_name} (Siswa)` : "Chat kelas (pantau)";
+  const chatTitle = !c ? "Chat" : role === "student" ? `Chat dengan ${c.teacher_name} (Teacher)` : role === "teacher" ? `Chat dengan ${c.student_name} (Student)` : "Chat kelas (pantau)";
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col" data-testid="classroom-page">
@@ -193,7 +200,7 @@ export default function ClassRoom() {
         </Link>
         <div className="min-w-0">
           <p className="truncate font-bold text-slate-900" data-testid="classroom-title">{c?.title ?? "Memuat kelas..."}</p>
-          {c && <p className="text-xs text-slate-500">Guru {c.teacher_name} · Siswa {c.student_name} · {formatDate(c.scheduled_at)}</p>}
+          {c && <p className="text-xs text-slate-500">Teacher {c.teacher_name} · Student {c.student_name} · {formatDate(c.scheduled_at)}</p>}
         </div>
         {effStatus && (
           <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold", STATUS_STYLE[effStatus])} data-testid="classroom-status">
@@ -205,6 +212,11 @@ export default function ClassRoom() {
             <span key={p.peer_id} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
               ● {p.name} ({ROLE_NAME[p.role] ?? p.role})
               {mesh?.states.get(p.peer_id) === "connected" && " 🔊"}
+              {effStatus === "active" && p.role !== "observer" && p.user_id !== userId && (role === "observer" || (role === "teacher" && p.role === "student")) && (
+                <button type="button" className="ml-1 text-rose-600 hover:underline" onClick={() => socket?.send({ type: "mute", to: p.peer_id })} data-testid={`voice-mute-peer-${p.role}`} title="Matikan mikrofon">
+                  <MicOff className="inline h-3 w-3" />
+                </button>
+              )}
             </span>
           ))}
         </div>
@@ -227,7 +239,7 @@ export default function ClassRoom() {
                 {role === "observer" ? "Dengarkan" : "Gabung Suara"}
               </Button>
             ))}
-          {role === "teacher" && effStatus === "scheduled" && (
+          {(role === "teacher" || me?.real_role === "admin") && effStatus === "scheduled" && (
             <Button size="sm" className="rounded-full bg-orange-500 hover:bg-orange-600" onClick={() => transition.mutate("start")} data-testid="class-start-button">
               <Play className="mr-1 h-4 w-4" /> Mulai Kelas
             </Button>
@@ -251,12 +263,12 @@ export default function ClassRoom() {
           {effStatus === "scheduled"
             ? role === "teacher"
               ? "Klik 'Mulai Kelas' untuk mengaktifkan suara, chat, dan edit bersama."
-              : "Menunggu guru memulai kelas. Coding Studio akan aktif saat kelas dimulai."
+              : "Menunggu teacher memulai kelas. Coding Studio akan aktif saat kelas dimulai."
             : "Kelas tidak aktif — Coding Studio hanya bisa dilihat."}
         </div>
       )}
       {role === "observer" && effStatus === "active" && (
-        <div className="bg-indigo-50 px-4 py-2 text-sm text-indigo-900">Mode pantau Admin: Anda melihat Coding Studio siswa secara langsung (hanya-lihat).</div>
+        <div className="bg-indigo-50 px-4 py-2 text-sm text-indigo-900">Mode pantau Admin: Anda melihat Coding Studio student secara langsung (hanya-lihat).</div>
       )}
 
       {bridge ? (
@@ -270,6 +282,7 @@ export default function ClassRoom() {
         canSend={effStatus === "active" && (role === "teacher" || role === "student")}
         title={chatTitle}
         myId={userId ?? ""}
+        initialOpen={params.get("chat") === "1"}
         onSend={(t) => socket?.send({ type: "chat", text: t })}
       />
     </div>

@@ -6,7 +6,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-ProductType = Literal["ebook", "video"]
+ProductType = Literal["ebook", "video", "class"]
 AgeGroup = Literal["5-8", "9-13", "14-18"]
 
 
@@ -21,8 +21,9 @@ class ProductIn(BaseModel):
     age_group: AgeGroup
     price: float = Field(ge=0, le=100_000_000)
     cover_url: str = Field(min_length=5)
-    content_url: str = Field(min_length=5)
+    content_url: str = Field(default="", max_length=2000)
     published: bool = True
+    preview_pages: list[int] = Field(default_factory=list, max_length=10)
 
 
 class Product(BaseModel):
@@ -38,6 +39,7 @@ class Product(BaseModel):
     teacher_name: str
     published: bool
     created_at: str
+    preview_pages: list[int] = []
 
 
 class ProductFull(Product):
@@ -55,6 +57,17 @@ class Me(BaseModel):
     email: str = ""
     name: str = ""
     role: str
+    real_role: str = ""
+    age: Optional[int] = None
+    region: str = ""
+    teacher_request: str = ""
+    can_use_hardware: bool = False
+
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    age: Optional[int] = Field(default=None, ge=3, le=120)
+    region: str = Field(default="", max_length=80)
 
 
 class UserRow(BaseModel):
@@ -63,6 +76,7 @@ class UserRow(BaseModel):
     name: str = ""
     role: str
     created_at: str = ""
+    teacher_request: str = ""
 
 
 class UsersPage(BaseModel):
@@ -88,7 +102,8 @@ class ForumMessage(BaseModel):
 
 
 class CheckoutIn(BaseModel):
-    product_id: str
+    product_id: str = ""
+    product_ids: list[str] = []
     origin_url: str
 
 

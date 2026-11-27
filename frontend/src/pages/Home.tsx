@@ -18,10 +18,8 @@ const AGE_TRACKS = [
 ];
 
 const ACCESS = [
-  { icon: Users, title: "Pengunjung", text: "Jelajahi katalog ebook & video, lihat detail, dan beli materi.", tone: "bg-slate-100 text-slate-700" },
-  { icon: GraduationCap, title: "Siswa", text: "Akses materi, Coding Studio, dan kelas privat 1:1 dengan guru.", tone: "bg-sky-100 text-sky-700" },
-  { icon: Sparkles, title: "Guru", text: "Bagikan materi, mengajar langsung di Coding Studio siswa dengan suara.", tone: "bg-amber-100 text-amber-800" },
-  { icon: ShieldCheck, title: "Admin", text: "Kelola pengguna, peran, seluruh materi, dan transaksi.", tone: "bg-rose-100 text-rose-700" },
+  { icon: GraduationCap, title: "Mode Student", text: "Akses materi, Coding Studio, dan kelas privat 1:1 dengan teacher.", tone: "bg-sky-100 text-sky-700" },
+  { icon: Sparkles, title: "Mode Teacher", text: "Bagikan materi, mengajar langsung di Coding Studio student dengan suara.", tone: "bg-amber-100 text-amber-800" },
 ];
 
 export default function Home() {
@@ -45,8 +43,8 @@ export default function Home() {
               Robot Pertamamu!
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
-              Ebook bergambar dan video tutorial robotik yang seru, disusun oleh guru berpengalaman. Belajar dari rumah,
-              belajar langsung 1:1 bersama guru di kelas privat.
+              Ebook bergambar dan video tutorial robotik yang seru, disusun oleh teacher berpengalaman. Belajar dari rumah,
+              belajar langsung 1:1 bersama teacher di kelas privat.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
@@ -61,7 +59,7 @@ export default function Home() {
                 data-testid="hero-signup-button"
                 className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-12 rounded-full border-2 border-slate-900 px-7 text-base")}
               >
-                Daftar sebagai Siswa
+                Daftar sebagai Student
               </Link>
             </div>
             <div className="mt-10 flex flex-wrap gap-6 text-sm">
@@ -151,10 +149,10 @@ export default function Home() {
         <div className="grid gap-10 lg:grid-cols-[1fr_1.4fr]">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.15em] text-orange-600">Untuk Semua</p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl lg:text-4xl">Satu platform, empat jalur akses</h2>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl lg:text-4xl">Dua mode belajar</h2>
             <p className="mt-4 text-slate-600">
-              Pendaftar baru otomatis menjadi Siswa. Guru ditetapkan oleh Admin agar setiap materi dan kelas
-              terjaga kualitasnya.
+              Student belajar lewat materi, Coding Studio, dan kelas privat. Teacher mengajar langsung 1:1 dengan
+              suara dan kontrol Coding Studio.
             </p>
             <Link to="/kelas" className={cn(buttonVariants({ variant: "outline" }), "mt-6 rounded-full border-2")} data-testid="access-classes-link">
               <MessagesSquare className="mr-2 h-4 w-4" /> Lihat Kelas Privat
@@ -162,7 +160,7 @@ export default function Home() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             {ACCESS.map((a) => (
-              <div key={a.title} className="rounded-3xl border-2 border-slate-200 bg-white p-5" data-testid={`access-card-${a.title.toLowerCase()}`}>
+              <div key={a.title} className="rounded-3xl border-2 border-slate-200 bg-white p-5" data-testid={`access-card-${a.title.toLowerCase().replace(' ', '-')}`}>
                 <span className={cn("inline-flex h-11 w-11 items-center justify-center rounded-2xl", a.tone)}>
                   <a.icon className="h-5 w-5" />
                 </span>

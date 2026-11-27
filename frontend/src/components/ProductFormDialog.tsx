@@ -21,11 +21,12 @@ const EMPTY: ProductIn = {
   cover_url: "",
   content_url: "",
   published: true,
+  preview_pages: [],
 };
 
 function toInput(p: ProductFull): ProductIn {
-  const { title, description, type, age_group, price, cover_url, content_url, published } = p;
-  return { title, description, type, age_group, price, cover_url, content_url, published };
+  const { title, description, type, age_group, price, cover_url, content_url, published, preview_pages } = p;
+  return { title, description, type, age_group, price, cover_url, content_url, published, preview_pages: preview_pages ?? [] };
 }
 
 export default function ProductFormDialog({
@@ -39,12 +40,17 @@ export default function ProductFormDialog({
 }) {
   // Parent remounts this via `key` when the edited product changes.
   const [form, setForm] = useState<ProductIn>(initial ? toInput(initial) : EMPTY);
+  const [pagesText, setPagesText] = useState((initial?.preview_pages ?? []).join(", "));
   const qc = useQueryClient();
   const set = <K extends keyof ProductIn>(k: K, v: ProductIn[K]) => setForm((f) => ({ ...f, [k]: v }));
 
+  const payload = (): ProductIn => ({
+    ...form,
+    preview_pages: form.type === "ebook" ? [...new Set(pagesText.split(/[ ,]+/).map(Number).filter((n) => n >= 1))].slice(0, 10) : [],
+  });
   const save = useMutation({
     mutationFn: () =>
-      initial ? apiPut<ProductFull>(`/products/${initial.id}`, form) : apiPost<ProductFull>("/products", form),
+      initial ? apiPut<ProductFull>(`/products/${initial.id}`, payload()) : apiPost<ProductFull>("/products", payload()),
     onSuccess: () => {
       toast.success(initial ? "Materi diperbarui" : "Materi berhasil dibagikan!");
       qc.invalidateQueries({ queryKey: ["products"] });
@@ -60,7 +66,7 @@ export default function ProductFormDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl" data-testid="product-form-dialog">
         <DialogHeader>
           <DialogTitle>{initial ? "Edit Materi" : "Bagikan Materi Baru"}</DialogTitle>
-          <DialogDescription>Isi detail ebook atau video tutorial. Harga 0 berarti materi gratis untuk siswa.</DialogDescription>
+          <DialogDescription>Isi detail ebook atau video tutorial. Harga 0 berarti materi gratis untuk student.</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-4"
@@ -87,6 +93,7 @@ export default function ProductFormDialog({
                 <SelectContent>
                   <SelectItem value="ebook">Ebook</SelectItem>
                   <SelectItem value="video">Video Tutorial</SelectItem>
+                  <SelectItem value="class">Kelas Privat 1:1</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -112,10 +119,20 @@ export default function ProductFormDialog({
             <Label htmlFor="pf-cover">URL Gambar Sampul</Label>
             <Input id="pf-cover" data-testid="product-form-cover" type="url" placeholder="https://..." value={form.cover_url} onChange={(e) => set("cover_url", e.target.value)} required />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="pf-content">{form.type === "ebook" ? "URL File Ebook (PDF)" : "URL Video (YouTube / MP4)"}</Label>
-            <Input id="pf-content" data-testid="product-form-content" type="url" placeholder="https://..." value={form.content_url} onChange={(e) => set("content_url", e.target.value)} required />
-          </div>
+          {form.type !== "class" ? (
+            <div className="grid gap-1.5">
+              <Label htmlFor="pf-content">{form.type === "ebook" ? "URL File Ebook (PDF)" : "URL Video (YouTube / MP4)"}</Label>
+              <Input id="pf-content" data-testid="product-form-content" type="url" placeholder="https://..." value={form.content_url} onChange={(e) => set("content_url", e.target.value)} required />
+            </div>
+          ) : (
+            <p className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">Kelas privat 1:1: setiap Student yang membeli/ikut otomatis mendapat kelas dengan Anda. Atur jadwalnya di Studio Teacher.</p>
+          )}
+          {form.type === "ebook" && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="pf-pages">Halaman pratinjau gratis (maks. 10, pisahkan koma)</Label>
+              <Input id="pf-pages" data-testid="product-form-preview-pages" placeholder="mis. 1, 2, 3" value={pagesText} onChange={(e) => setPagesText(e.target.value)} />
+            </div>
+          )}
           <label className="flex items-center gap-2 text-sm font-medium">
             <Checkbox checked={form.published} onCheckedChange={(v) => set("published", !!v)} data-testid="product-form-published" />
             Tampilkan di katalog (terbit)

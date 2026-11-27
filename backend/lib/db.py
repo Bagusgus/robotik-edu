@@ -43,6 +43,7 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("student_id", ASCENDING), ("scheduled_at", DESCENDING)], name="student_sched"),
     ],
     "class_messages": [IndexModel([("class_id", ASCENDING), ("created_at", ASCENDING)], name="class_created")],
+    "carts": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
     "coding_projects": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("owner_id", ASCENDING), ("updated_at", DESCENDING)], name="owner_updated"),

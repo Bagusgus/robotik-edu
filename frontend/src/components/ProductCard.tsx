@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom";
-import { BookOpen, PlayCircle } from "lucide-react";
+import { BookOpen, PlayCircle, Users } from "lucide-react";
 import type { Product } from "@/lib/types";
 import { AGE_LABEL, AGE_STYLE, TYPE_LABEL, rupiah } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export default function ProductCard({ product }: { product: Product }) {
-  const Icon = product.type === "ebook" ? BookOpen : PlayCircle;
+  const Icon = product.type === "ebook" ? BookOpen : product.type === "class" ? Users : PlayCircle;
   return (
     <Link
       to={`/produk/${product.id}`}
@@ -22,7 +22,7 @@ export default function ProductCard({ product }: { product: Product }) {
         <span
           className={cn(
             "absolute left-3 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold shadow-sm",
-            product.type === "ebook" ? "bg-orange-500 text-white" : "bg-sky-500 text-white",
+            product.type === "ebook" ? "bg-orange-500 text-white" : product.type === "class" ? "bg-emerald-500 text-white" : "bg-sky-500 text-white",
           )}
         >
           <Icon className="h-3.5 w-3.5" /> {TYPE_LABEL[product.type]}

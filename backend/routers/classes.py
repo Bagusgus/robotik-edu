@@ -22,7 +22,7 @@ Status = Literal["requested", "scheduled", "active", "ended", "declined"]
 
 class ClassCreate(BaseModel):
     title: str = Field(min_length=3, max_length=120)
-    scheduled_at: str = Field(min_length=10, max_length=40)
+    scheduled_at: str = Field(default="", max_length=40)
     student_id: Optional[str] = None  # guru / admin
     teacher_id: Optional[str] = None  # siswa / admin
     note: str = Field(default="", max_length=500)
@@ -72,6 +72,29 @@ class Person(BaseModel):
     email: str = ""
 
 
+async def grant_product(user_id: str, product: dict, session_id: str) -> None:
+    """Record ownership; a class product also opens a private class with its teacher."""
+    res = await db.purchases.update_one(
+        {"user_id": user_id, "product_id": product["id"]},
+        {"$setOnInsert": {"user_id": user_id, "product_id": product["id"], "session_id": session_id, "created_at": now_iso()}},
+        upsert=True,
+    )
+    if product["type"] != "class" or not res.upserted_id:
+        return
+    student = await db.users.find_one({"user_id": user_id}, {"_id": 0}) or {}
+    await db.classes.insert_one({
+        "id": str(uuid.uuid4()), "title": product["title"], "note": "", "scheduled_at": "",
+        "teacher_id": product["owner_id"], "teacher_name": product.get("teacher_name", "Teacher"),
+        "student_id": user_id, "student_name": student.get("name") or "Student", "product_id": product["id"],
+        "status": "scheduled", "created_by": "purchase", "created_at": now_iso(), "started_at": "", "ended_at": "",
+        "project": ClassProject().model_dump(),
+    })
+
+
+class ScheduleIn(BaseModel):
+    scheduled_at: str = Field(min_length=10, max_length=40)
+
+
 def _can_view(c: dict, m: dict) -> bool:
     return m["role"] == "admin" or m["user_id"] in (c["teacher_id"], c["student_id"])
 
@@ -118,8 +141,8 @@ async def create_class(body: ClassCreate, m: dict = Depends(current_member)):
         status = "scheduled"
     doc = {
         "id": str(uuid.uuid4()), "title": body.title, "note": body.note, "scheduled_at": body.scheduled_at,
-        "teacher_id": teacher["user_id"], "teacher_name": teacher.get("name") or "Guru",
-        "student_id": student["user_id"], "student_name": student.get("name") or "Siswa",
+        "teacher_id": teacher["user_id"], "teacher_name": teacher.get("name") or "Teacher",
+        "student_id": student["user_id"], "student_name": student.get("name") or "Student",
         "status": status, "created_by": m["role"], "created_at": now_iso(), "started_at": "", "ended_at": "",
         "project": ClassProject().model_dump(),
     }
@@ -164,7 +187,18 @@ async def decline_class(class_id: str, m: dict = Depends(current_member)):
 
 @router.post("/classes/{class_id}/start", response_model=Classroom)
 async def start_class(class_id: str, m: dict = Depends(current_member)):
-    return await _transition(class_id, m, {"scheduled"}, "active", {"teacher"})
+    return await _transition(class_id, m, {"scheduled"}, "active", {"teacher", "admin"})
+
+
+@router.patch("/classes/{class_id}/schedule", response_model=Classroom)
+async def schedule_class(class_id: str, body: ScheduleIn, m: dict = Depends(current_member)):
+    c = await _get(class_id, m)
+    if c["teacher_id"] != m["user_id"] and m["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Akses ditolak")
+    await db.classes.update_one({"id": class_id}, {"$set": {"scheduled_at": body.scheduled_at}})
+    c["scheduled_at"] = body.scheduled_at
+    c.pop("project", None)
+    return c
 
 
 @router.post("/classes/{class_id}/end", response_model=Classroom)
@@ -236,6 +270,10 @@ async def class_socket(ws: WebSocket, class_id: str):
                 if t == "command" and role != "teacher":
                     continue
                 await rooms.broadcast(class_id, {**msg, "from": peer_id}, exclude=peer_id)
+            elif t == "mute" and msg.get("to"):
+                target = rooms.rooms.get(class_id, {}).get(msg["to"])
+                if target and (role == "observer" or (role == "teacher" and target["role"] == "student")):
+                    await rooms.send(target["ws"], {"type": "mute", "from": peer_id, "by": role})
             elif t in VOICE:
                 await rooms.broadcast(class_id, {"type": t, "from": peer_id, "name": member.get("name") or "", "role": role}, exclude=peer_id)
             elif t == "sync_request":

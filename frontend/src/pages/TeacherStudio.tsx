@@ -1,47 +1,40 @@
-import { Link } from "react-router-dom";
-import { BookOpen, MessagesSquare, PlayCircle, Wallet } from "lucide-react";
-import ProductManager, { useMyProducts } from "@/components/ProductManager";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import ClassList from "@/components/ClassList";
+import AdminClassStats from "@/components/AdminClassStats";
+import ProductManager from "@/components/ProductManager";
 import { useMe } from "@/hooks/useMe";
+import { apiGet } from "@/lib/api";
+import type { Classroom } from "@/lib/types";
 
 export default function TeacherStudio() {
   const { me } = useMe();
-  const { data } = useMyProducts();
-  const list = data ?? [];
-  const stats = [
-    { icon: BookOpen, label: "Ebook", value: list.filter((p) => p.type === "ebook").length, tone: "bg-orange-100 text-orange-600" },
-    { icon: PlayCircle, label: "Video", value: list.filter((p) => p.type === "video").length, tone: "bg-sky-100 text-sky-600" },
-    { icon: Wallet, label: "Materi berbayar", value: list.filter((p) => p.price > 0).length, tone: "bg-emerald-100 text-emerald-600" },
-  ];
+  const isAdmin = me?.role === "admin";
+  const { data } = useQuery({ queryKey: ["classes"], queryFn: () => apiGet<Classroom[]>("/classes"), enabled: !!me && !isAdmin });
+  const upcoming = useMemo(
+    () => (data ?? []).filter((c) => c.status === "scheduled" || c.status === "active").sort((a, b) => (a.scheduled_at || "9").localeCompare(b.scheduled_at || "9")),
+    [data],
+  );
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-10 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.15em] text-amber-600">Studio Guru</p>
-          <h1 className="mt-1 text-3xl font-extrabold text-slate-900 sm:text-4xl" data-testid="teacher-title">
-            Bagikan ilmu, {me?.name || "Guru"}!
-          </h1>
-          <p className="mt-1 text-slate-600">
-            {me?.role === "admin" ? "Sebagai Admin, Anda melihat seluruh materi." : "Kelola ebook & video tutorial yang Anda bagikan."}
-          </p>
-        </div>
-        <Link to="/kelas" className="inline-flex items-center gap-2 rounded-full border-2 border-slate-900 bg-yellow-300 px-5 py-2.5 text-sm font-bold shadow-[3px_3px_0_0_#0F172A]" data-testid="teacher-classes-link">
-          <MessagesSquare className="h-4 w-4" /> Kelas Privat Saya
-        </Link>
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[0.15em] text-amber-600">Studio Teacher</p>
+        <h1 className="mt-1 text-3xl font-extrabold text-slate-900 sm:text-4xl" data-testid="teacher-title">
+          {isAdmin ? "Aktivitas Teacher & Student" : `Halo, ${me?.name || "Teacher"}!`}
+        </h1>
+        <p className="mt-1 text-slate-600">
+          {isAdmin ? "Jumlah kelas yang dibuat dan aktif per Teacher, serta riwayat setiap Student." : "Jadwal mengajar mendatang dan semua materi yang Anda buat."}
+        </p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {stats.map((s) => (
-          <div key={s.label} className="flex items-center gap-4 rounded-3xl border-2 border-slate-200 bg-white p-5">
-            <span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${s.tone}`}>
-              <s.icon className="h-6 w-6" />
-            </span>
-            <div>
-              <p className="text-2xl font-extrabold" data-testid={`teacher-stat-${s.label.toLowerCase().replace(/\s/g, "-")}`}>{s.value}</p>
-              <p className="text-sm text-slate-500">{s.label}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-      <ProductManager heading="Materi Saya" />
+      {isAdmin ? (
+        <AdminClassStats show={["teachers", "students"]} />
+      ) : (
+        <section>
+          <h2 className="mb-3 text-xl font-bold">Jadwal Mengajar Mendatang</h2>
+          <ClassList classes={upcoming} viewer="teacher" empty="Belum ada jadwal. Kelas muncul saat Student membeli/ikut kelas privat Anda." />
+        </section>
+      )}
+      <ProductManager heading={isAdmin ? "Semua Materi" : "Materi Saya"} />
     </div>
   );
 }

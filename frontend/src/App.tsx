@@ -6,7 +6,10 @@ import Home from "@/pages/Home";
 import Catalog from "@/pages/Catalog";
 import ProductDetail from "@/pages/ProductDetail";
 import { SignInPage, SignUpPage } from "@/pages/AuthPages";
-import StudentDashboard from "@/pages/StudentDashboard";
+import LearningRoom from "@/pages/LearningRoom";
+import Cart from "@/pages/Cart";
+import Profile from "@/pages/Profile";
+import Welcome from "@/pages/Welcome";
 import TeacherStudio from "@/pages/TeacherStudio";
 import AdminPanel from "@/pages/AdminPanel";
 import PaymentSuccess from "@/pages/PaymentSuccess";
@@ -34,12 +37,15 @@ export default function App() {
           <Route path="/produk/:id" element={<ProductDetail />} />
           <Route path="/sign-in/*" element={<SignInPage />} />
           <Route path="/sign-up/*" element={<SignUpPage />} />
-          <Route path="/belajar" element={<RequireRole roles={["siswa", "guru", "admin"]}><StudentDashboard /></RequireRole>} />
+          <Route path="/belajar" element={<RequireRole roles={["siswa", "guru", "admin"]}><LearningRoom /></RequireRole>} />
           <Route path="/kelas" element={<RequireRole roles={["siswa", "guru", "admin"]}><Classes /></RequireRole>} />
           <Route path="/kelas/:id" element={<RequireRole roles={["siswa", "guru", "admin"]}><ClassRoom /></RequireRole>} />
           <Route path="/guru" element={<RequireRole roles={["guru", "admin"]}><TeacherStudio /></RequireRole>} />
           <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
-          <Route path="/coding" element={<RequireRole roles={["siswa", "guru", "admin"]}><CodingStudio /></RequireRole>} />
+          <Route path="/coding" element={<CodingStudio />} />
+          <Route path="/keranjang" element={<RequireRole roles={["siswa", "guru", "admin"]}><Cart /></RequireRole>} />
+          <Route path="/profil" element={<RequireRole roles={["siswa", "guru", "admin"]}><Profile /></RequireRole>} />
+          <Route path="/selamat-datang" element={<RequireRole roles={["siswa", "guru", "admin"]}><Welcome /></RequireRole>} />
           <Route path="/pembayaran/sukses" element={<PaymentSuccess />} />
           <Route path="*" element={<NotFound />} />
         </Route>
