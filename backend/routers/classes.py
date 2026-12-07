@@ -32,12 +32,69 @@ class ClassCreate(BaseModel):
     meetings_total: int = Field(default=4, ge=1, le=100)
     duration_min: int = Field(default=60, ge=5, le=480)
     criteria: list[str] = Field(default_factory=list, max_length=10)
+    meeting_criteria: list[list[str]] = Field(default_factory=list, max_length=100)
 
 
 class ClassSettingsIn(BaseModel):
     meetings_total: int = Field(ge=1, le=100)
     duration_min: int = Field(ge=5, le=480)
     criteria: list[str] = Field(default_factory=list, max_length=10)
+    meeting_criteria: list[list[str]] = Field(default_factory=list, max_length=100)
+
+
+MAX_ONLINE = 3
+DEFAULT_CRITERIA = ["Pemahaman", "Praktik"]
+
+
+def plan_criteria(total: int, plan: list[list[str]], fallback: list[str]) -> list[list[str]]:
+    """One list of >= 2 assessment indices per meeting (each meeting may differ)."""
+    base = [c.strip()[:60] for c in fallback if c.strip()] or DEFAULT_CRITERIA
+    out = []
+    for i in range(total):
+        row = [c.strip()[:60] for c in (plan[i] if i < len(plan) else base) if c.strip()]
+        if len(row) < 2:
+            raise HTTPException(status_code=400, detail=f"Pertemuan {i + 1}: minimal 2 indeks penilaian")
+        out.append(row[:10])
+    return out
+
+
+def criteria_for(c: dict, no: int) -> list[str]:
+    plan = c.get("meeting_criteria") or []
+    return plan[no - 1] if 0 < no <= len(plan) else (c.get("criteria") or DEFAULT_CRITERIA)
+
+
+def _parse(iso: str):
+    try:
+        d = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
+async def busy_intervals(exclude: str = "") -> list[tuple]:
+    out = []
+    async for c in db.classes.find({"status": {"$in": ["scheduled", "active", "closing"]}, "id": {"$ne": exclude}},
+                                   {"_id": 0, "status": 1, "scheduled_at": 1, "started_at": 1, "duration_min": 1}):
+        start = _parse(c["started_at"] if c["status"] != "scheduled" else c.get("scheduled_at", ""))
+        if start:
+            out.append((start, start + timedelta(minutes=int(c.get("duration_min") or 60))))
+    return out
+
+
+async def ensure_slot(start_iso: str, duration: int, exclude: str = "") -> None:
+    start = _parse(start_iso)
+    if not start:
+        raise HTTPException(status_code=400, detail="Format jadwal tidak valid")
+    end = start + timedelta(minutes=duration)
+    if sum(1 for a, b in await busy_intervals(exclude) if a < end and start < b) >= MAX_ONLINE:
+        raise HTTPException(status_code=409, detail=f"Slot penuh: sudah ada {MAX_ONLINE} kelas online di waktu tersebut. Pilih slot lain.")
+
+
+class Slot(BaseModel):
+    start: str
+    label: str
+    used: int
+    available: bool
 
 
 class Classroom(BaseModel):
@@ -58,6 +115,7 @@ class Classroom(BaseModel):
     meetings_done: int = 0
     duration_min: int = 60
     criteria: list[str] = []
+    meeting_criteria: list[list[str]] = []
     locked: bool = False
 
 
@@ -69,6 +127,7 @@ class ClassSession(BaseModel):
     scores: dict[str, int] = {}
     note: str = ""
     average: Optional[float] = None
+    criteria: list[str] = []
 
 
 class GradeIn(BaseModel):
@@ -138,6 +197,7 @@ async def grant_product(user_id: str, product: dict, session_id: str) -> None:
         "status": "scheduled", "created_by": "purchase", "created_at": now_iso(), "started_at": "", "ended_at": "",
         "project": ClassProject().model_dump(), "meetings_total": int(product.get("meetings") or 4), "meetings_done": 0,
         "duration_min": int(product.get("duration_min") or 60), "criteria": product.get("criteria") or [], "locked": False,
+        "meeting_criteria": plan_criteria(int(product.get("meetings") or 4), product.get("meeting_criteria") or [], product.get("criteria") or []),
     })
 
 
@@ -189,8 +249,11 @@ async def create_class(body: ClassCreate, m: dict = Depends(current_member)):
     else:
         teacher, student = await _person(body.teacher_id or "", "guru"), await _person(body.student_id or "", "siswa")
         status = "scheduled"
+    plan = plan_criteria(body.meetings_total, body.meeting_criteria, body.criteria)
+    if body.scheduled_at and status == "scheduled":
+        await ensure_slot(body.scheduled_at, body.duration_min)
     doc = {
-        "id": str(uuid.uuid4()), "title": body.title, "note": body.note, "scheduled_at": body.scheduled_at,
+        "id": str(uuid.uuid4()), "title": body.title, "note": body.note, "scheduled_at": body.scheduled_at, "meeting_criteria": plan,
         "teacher_id": teacher["user_id"], "teacher_name": teacher.get("name") or "Teacher",
         "student_id": student["user_id"], "student_name": student.get("name") or "Student",
         "status": status, "created_by": m["role"], "created_at": now_iso(), "started_at": "", "ended_at": "",
@@ -200,6 +263,24 @@ async def create_class(body: ClassCreate, m: dict = Depends(current_member)):
     await db.classes.insert_one(doc)
     doc.pop("_id", None)
     return doc
+
+
+@router.get("/classes/availability", response_model=list[Slot])
+async def availability(date: str, tz: int = 0, duration: int = 60, exclude: str = "", _: dict = Depends(current_member)):
+    """Slots 07:00-20:30 local (tz = JS getTimezoneOffset minutes) with how many classes are online."""
+    try:
+        day = datetime.fromisoformat(date).replace(tzinfo=timezone.utc)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Tanggal tidak valid")
+    busy = await busy_intervals(exclude)
+    out = []
+    for m in range(7 * 60, 21 * 60, 30):
+        start = day + timedelta(minutes=m + tz)
+        end = start + timedelta(minutes=max(5, min(480, duration)))
+        used = sum(1 for a, b in busy if a < end and start < b)
+        out.append(Slot(start=start.isoformat(), label=f"{m // 60:02d}:{m % 60:02d}", used=used,
+                        available=used < MAX_ONLINE and start > datetime.now(timezone.utc)))
+    return out
 
 
 @router.get("/classes/{class_id}", response_model=ClassDetail)
@@ -241,6 +322,8 @@ async def start_class(class_id: str, m: dict = Depends(current_member)):
     c = await _get(class_id, m)
     if c.get("meetings_done", 0) >= c.get("meetings_total", 4):
         raise HTTPException(status_code=409, detail="Semua pertemuan sudah selesai")
+    if await db.classes.count_documents({"status": {"$in": ["active", "closing"]}}) >= MAX_ONLINE:
+        raise HTTPException(status_code=409, detail=f"Maksimal {MAX_ONLINE} kelas privat online bersamaan. Coba lagi nanti.")
     return await _transition(class_id, m, {"scheduled"}, "active", {"teacher", "admin"})
 
 
@@ -249,6 +332,7 @@ async def schedule_class(class_id: str, body: ScheduleIn, m: dict = Depends(curr
     c = await _get(class_id, m)
     if c["teacher_id"] != m["user_id"] and m["role"] != "admin":
         raise HTTPException(status_code=403, detail="Akses ditolak")
+    await ensure_slot(body.scheduled_at, int(c.get("duration_min") or 60), exclude=class_id)
     await db.classes.update_one({"id": class_id}, {"$set": {"scheduled_at": body.scheduled_at}})
     c["scheduled_at"] = body.scheduled_at
     c.pop("project", None)
@@ -314,6 +398,7 @@ async def class_settings(class_id: str, body: ClassSettingsIn, m: dict = Depends
         raise HTTPException(status_code=403, detail="Akses ditolak")
     patch = {"meetings_total": max(body.meetings_total, c.get("meetings_done", 0)), "duration_min": body.duration_min,
              "criteria": [x.strip()[:60] for x in body.criteria if x.strip()]}
+    patch["meeting_criteria"] = plan_criteria(patch["meetings_total"], body.meeting_criteria or c.get("meeting_criteria") or [], patch["criteria"])
     if c["status"] == "ended" and patch["meetings_total"] > c.get("meetings_done", 0):
         patch["status"] = "scheduled"
     await db.classes.update_one({"id": class_id}, {"$set": patch})
@@ -330,7 +415,8 @@ def _avg(scores: dict) -> Optional[float]:
 async def class_sessions(class_id: str, m: dict = Depends(current_member)):
     await _get(class_id, m)
     docs = await db.class_sessions.find({"class_id": class_id}, {"_id": 0, "project": 0}).sort("no", 1).to_list(200)
-    return [{**d, "average": _avg(d.get("scores") or {})} for d in docs]
+    c = await db.classes.find_one({"id": class_id}, {"_id": 0})
+    return [{**d, "average": _avg(d.get("scores") or {}), "criteria": criteria_for(c, d["no"])} for d in docs]
 
 
 @router.put("/classes/{class_id}/sessions/{no}/grade", response_model=ClassSession)
@@ -338,12 +424,13 @@ async def grade_session(class_id: str, no: int, body: GradeIn, m: dict = Depends
     c = await _get(class_id, m)
     if c["teacher_id"] != m["user_id"] and m["role"] != "admin":
         raise HTTPException(status_code=403, detail="Hanya Teacher yang dapat memberi nilai")
-    scores = {k[:60]: max(0, min(100, int(v))) for k, v in body.scores.items() if k in (c.get("criteria") or []) or not c.get("criteria")}
+    allowed = criteria_for(c, no)
+    scores = {k[:60]: max(0, min(100, int(v))) for k, v in body.scores.items() if k in allowed}
     d = await db.class_sessions.find_one_and_update({"class_id": class_id, "no": no}, {"$set": {"scores": scores, "note": body.note}},
                                                     projection={"_id": 0, "project": 0}, return_document=True)
     if not d:
         raise HTTPException(status_code=404, detail="Pertemuan tidak ditemukan")
-    return {**d, "average": _avg(scores)}
+    return {**d, "average": _avg(scores), "criteria": allowed}
 
 
 @router.post("/classes/{class_id}/save-program")
@@ -412,7 +499,7 @@ class Rooms:
 
 
 rooms = Rooms()
-RELAY = {"blockly_event", "code", "settings", "console", "sync_state", "command", "stage", "media_state"}
+RELAY = {"blockly_event", "code", "settings", "console", "sync_state", "command", "stage", "media_state", "run_state", "anim_event"}
 EDITS = {"blockly_event", "code", "settings"}
 VOICE = {"voice_hello", "voice_bye"}
 

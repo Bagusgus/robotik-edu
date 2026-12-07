@@ -17,6 +17,7 @@ import type { CodingProject, CodingProjectIn, CodingProjectSummary, CompileOut, 
 import { BOARDS, type BoardId, getBoard, setBoard as setActiveBoard } from "@/lib/coding/boards";
 import { KEY_CHAR, STARTER_ROBOT, TOOLBOX_ROBOT, toArduino } from "@/lib/coding/blocks";
 import { animToolbox, jsonToAnimJs, toAnimJs } from "@/lib/coding/animBlocks";
+import { playSound, soundHook } from "@/lib/coding/animation";
 import { BACKDROPS, CHARACTERS, STARTER_ANIM, anim, backdropById, charById, input, keyName, runAnimation, type AnimProject, type AnimRun, type AnimTarget } from "@/lib/coding/animation";
 import { link, serialSupported } from "@/lib/coding/serial";
 import { flash } from "@/lib/coding/uploader";
@@ -28,6 +29,12 @@ import type { RoomMsg } from "@/lib/classroom/room";
 export type Mode = "animation" | "robot";
 type Editor = "block" | "text";
 type Conn = "none" | "monitor" | "busy";
+const playRemoteSound = (id: string) => {
+  const fn = soundHook.fn;
+  soundHook.fn = null; // don't bounce it back
+  playSound(id);
+  soundHook.fn = fn;
+};
 export const normMode = (m: string): Mode => (m === "robot" || m === "upload" ? "robot" : "animation");
 
 interface Bundle { anim: AnimProject; robot: object | null }
@@ -128,6 +135,8 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
   const [generated, setGenerated] = useState("");
   const [conn, setConn] = useState<Conn>("none");
   const [running, setRunning] = useState(false);
+  const [remoteRunning, setRemoteRunning] = useState(false);
+  const applying = useRef(false);
   const [progress, setProgress] = useState<{ pct: number; msg: string } | null>(null);
   const [lines, setLines] = useState<string[]>([]);
   const [projectsOpen, setProjectsOpen] = useState(false);
@@ -260,33 +269,48 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
 
   // ----- animation run -----
   const stopRun = (silent = false) => {
+    if (!runRef.current && remoteRunning && !silent) {
+      collab?.send({ type: "anim_event", ev: "__stop" }); // the runner is on the other side
+      return;
+    }
+    const was = !!runRef.current;
     runRef.current?.stop();
     runRef.current = null;
     setRunning(false);
-    if (!silent && isTeacher) collab?.send({ type: "command", action: "stop" });
+    if (was) collab?.send({ type: "run_state", running: false });
   };
-  const run = (fromRemote = false) => {
+  const run = () => {
     if (mode !== "animation") return;
-    if (!fromRemote && isTeacher) collab?.send({ type: "command", action: "run" });
     runRef.current?.stop();
+    setRemoteRunning(false);
+    collab?.send({ type: "run_state", running: true });
     const st = animSnapshot();
     const list = st.targets.map((t) => ({ id: t.id, code: t.id === current && wsRef.current ? toAnimJs(wsRef.current) : jsonToAnimJs(t.blocks) }));
     setRunning(true);
-    runRef.current = runAnimation(list, (m) => toast.error("Program error: " + m), () => setRunning(false));
+    runRef.current = runAnimation(list, (m) => toast.error("Program error: " + m), () => {
+      setRunning(false);
+      collab?.send({ type: "run_state", running: false });
+    });
   };
   useEffect(() => {
-    if (!running) return;
+    if (!running && !remoteRunning) return;
+    const fire = (ev: string) => (runRef.current ? runRef.current.fire(ev) : collab?.send({ type: "anim_event", ev, keys: [...input.keys] }));
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest("input,textarea,[contenteditable=true]")) return;
       const k = keyName(e);
       if (!k) return;
       if (["space", "up", "down", "left", "right"].includes(k)) e.preventDefault();
-      if (!input.keys.has(k)) runRef.current?.fire("key:" + k), runRef.current?.fire("key:any");
+      const fresh = !input.keys.has(k);
       input.keys.add(k);
+      if (fresh) {
+        fire("key:" + k);
+        fire("key:any");
+      }
     };
     const up = (e: KeyboardEvent) => {
       const k = keyName(e);
       if (k) input.keys.delete(k);
+      if (!runRef.current) collab?.send({ type: "anim_event", keys: [...input.keys] });
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -295,7 +319,7 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
       window.removeEventListener("keyup", up);
       input.keys.clear();
     };
-  }, [running]);
+  }, [running, remoteRunning, collab]);
 
   // ----- robot / serial -----
   const ensurePort = async () => {
@@ -473,7 +497,28 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
         if (m.anim) fns.current.applyAnim(m.anim, m.target ?? "stage");
         else if (m.target) fns.current.selectTarget(m.target, true);
       } else if (m.type === "console") setLines((l) => [...l, m.line].slice(-300));
-      else if (m.type === "stage" && !runRef.current) anim.set(m.state);
+      else if (m.type === "stage" && !runRef.current) {
+        applying.current = true;
+        anim.set(m.state);
+        applying.current = false;
+      } else if (m.type === "run_state") {
+        if (m.running) {
+          runRef.current?.stop();
+          runRef.current = null;
+          setRunning(false);
+        }
+        setRemoteRunning(!!m.running);
+      } else if (m.type === "anim_event") {
+        if (m.sound && !runRef.current) playRemoteSound(m.sound);
+        if (runRef.current) {
+          if (m.keys) {
+            input.keys.clear();
+            (m.keys as string[]).forEach((k) => input.keys.add(k));
+          }
+          if (m.ev === "__stop") fns.current.stopRun();
+          else if (m.ev) runRef.current.fire(m.ev);
+        }
+      }
       else if (m.type === "sync_request" && collab.role !== "observer") collab.send({ type: "sync_state", state: { ...live.current, blocks_json: fns.current.bundle() } });
       else if (m.type === "sync_state" && !synced.current) {
         synced.current = true;
@@ -490,9 +535,7 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
         setMode(normMode(s.mode));
         setEditorKey((k) => k + 1);
       } else if (m.type === "command") {
-        if (m.action === "run") fns.current.run(true);
-        else if (m.action === "stop") fns.current.stopRun(true);
-        else if (m.action === "upload" && collab.role === "student") void fns.current.uploadSketch(true);
+        if (m.action === "upload" && collab.role === "student") void fns.current.uploadSketch(true);
       }
     });
     collab.send({ type: "sync_request" });
@@ -506,15 +549,26 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
   }, [collab]);
 
   useEffect(() => {
-    if (!collab || !running) return;
+    if (!collab || collab.role === "observer") return;
     let last = 0;
-    return anim.subscribe(() => {
-      if (Date.now() - last > 80) {
-        last = Date.now();
-        collab.send({ type: "stage", state: anim.get() });
-      }
+    let timer: number | undefined;
+    const push = () => {
+      last = Date.now();
+      collab.send({ type: "stage", state: anim.get() });
+    };
+    const off = anim.subscribe(() => {
+      if (applying.current) return; // never echo what the other side sent
+      window.clearTimeout(timer);
+      if (Date.now() - last > 50) push();
+      else timer = window.setTimeout(push, 50);
     });
-  }, [collab, running]);
+    soundHook.fn = (id) => runRef.current && collab.send({ type: "anim_event", sound: id });
+    return () => {
+      off();
+      window.clearTimeout(timer);
+      soundHook.fn = null;
+    };
+  }, [collab]);
   useEffect(() => {
     if (isStudent && lines.length) collab?.send({ type: "console", line: lines[lines.length - 1] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -549,7 +603,7 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
           {mode === "animation" ? (
             <>
               <Button onClick={() => run()} disabled={noRun} className="rounded-full bg-emerald-500 hover:bg-emerald-600" data-testid="coding-run-button"><Flag className="mr-1 h-4 w-4 fill-white" /> Run</Button>
-              <Button onClick={() => stopRun()} variant="outline" className="rounded-full" disabled={noRun || !running} data-testid="coding-stop-button"><Square className="mr-1 h-4 w-4 fill-rose-500 text-rose-500" /> Stop</Button>
+              <Button onClick={() => stopRun()} variant="outline" className="rounded-full" disabled={noRun || !(running || remoteRunning)} data-testid="coding-stop-button"><Square className="mr-1 h-4 w-4 fill-rose-500 text-rose-500" /> Stop</Button>
             </>
           ) : conn === "monitor" ? (
             <Button variant="outline" size="sm" className="rounded-full" onClick={() => void disconnect()} data-testid="coding-disconnect-button"><Plug className="mr-1 h-4 w-4" /> Disconnect</Button>
@@ -605,7 +659,7 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
         <div className="flex min-w-0 flex-col gap-3">
           {mode === "animation" ? (
             <>
-              <AnimStage running={running} editable={!readOnly} onSpriteClick={(id) => runRef.current?.fire("click:" + id)} />
+              <AnimStage running={running || remoteRunning} editable={!readOnly} onSpriteClick={(id) => (runRef.current ? runRef.current.fire("click:" + id) : collab?.send({ type: "anim_event", ev: "click:" + id }))} />
               <div className="rounded-2xl border-2 border-slate-200 bg-white p-3" data-testid="coding-sprite-panel">
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Sprites</p>

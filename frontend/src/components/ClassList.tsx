@@ -1,3 +1,4 @@
+import { SlotPicker } from "@/components/ClassPlanning";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -29,16 +30,17 @@ function ScheduleEditor({ c }: { c: Classroom }) {
   const qc = useQueryClient();
   const [when, setWhen] = useState("");
   const save = useMutation({
-    mutationFn: () => apiPatch(`/classes/${c.id}/schedule`, { scheduled_at: new Date(when).toISOString() }),
+    mutationFn: () => apiPatch(`/classes/${c.id}/schedule`, { scheduled_at: when }),
     onSuccess: () => {
       toast.success("Jadwal disimpan");
       qc.invalidateQueries({ queryKey: ["classes"] });
+      qc.invalidateQueries({ queryKey: ["availability"] });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
-    <div className="flex items-center gap-2">
-      <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="h-8 w-52" data-testid={`schedule-input-${c.id}`} />
+    <div className="grid gap-2">
+      <SlotPicker value={when} onChange={setWhen} duration={c.duration_min || 60} exclude={c.id} testid={`schedule-${c.id}`} />
       <Button size="sm" disabled={!when || save.isPending} onClick={() => save.mutate()} data-testid={`schedule-save-${c.id}`}>
         Simpan jadwal
       </Button>

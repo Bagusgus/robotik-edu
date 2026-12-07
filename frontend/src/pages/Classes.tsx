@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CriteriaPlanner, SlotPicker, ensurePlan } from "@/components/ClassPlanning";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -58,10 +59,14 @@ function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChang
   const [note, setNote] = useState("");
   const [teacher, setTeacher] = useState("");
   const [student, setStudent] = useState("");
+  const [meetings, setMeetings] = useState(4);
+  const [duration, setDuration] = useState(60);
+  const [plan, setPlan] = useState<string[][]>([]);
   const create = useMutation({
     mutationFn: () =>
       apiPost<Classroom>("/classes", {
-        title, note, scheduled_at: when ? new Date(when).toISOString() : "",
+        title, note, scheduled_at: when, meetings_total: meetings, duration_min: duration,
+        meeting_criteria: ensurePlan(meetings, plan).map((r) => r.map((x) => x.trim()).filter(Boolean)),
         teacher_id: teacher || undefined, student_id: student || undefined,
       }),
     onSuccess: () => {
@@ -73,7 +78,7 @@ function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChang
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="class-create-dialog">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl" data-testid="class-create-dialog">
         <DialogHeader>
           <DialogTitle>{role === "siswa" ? "Pesan Kelas Privat" : "Jadwalkan Kelas Privat"}</DialogTitle>
           <DialogDescription>Kelas privat berisi 1 teacher dan 1 student, dengan suara, chat, dan Coding Studio bersama.</DialogDescription>
@@ -96,16 +101,23 @@ function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChang
             </div>
           )}
           <div className="grid gap-1.5">
-            <Label htmlFor="cl-when">Jadwal</Label>
-            <Input id="cl-when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} required data-testid="class-form-when" />
+            <Label>Jadwal pertemuan pertama</Label>
+            <SlotPicker value={when} onChange={setWhen} duration={duration} testid="class-form-slot" />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5"><Label>Jumlah pertemuan</Label><Input type="number" min={1} max={100} value={meetings} onChange={(e) => setMeetings(Math.max(1, Number(e.target.value)))} data-testid="class-form-meetings" /></div>
+            <div className="grid gap-1.5"><Label>Durasi (menit)</Label><Input type="number" min={5} max={480} value={duration} onChange={(e) => setDuration(Math.max(5, Number(e.target.value)))} data-testid="class-form-duration" /></div>
+          </div>
+          {role !== "siswa" && (
+            <div className="grid gap-1.5"><Label>Indeks penilaian per pertemuan</Label><CriteriaPlanner meetings={meetings} plan={plan} onChange={setPlan} /></div>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="cl-note">Catatan (opsional)</Label>
             <Textarea id="cl-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} data-testid="class-form-note" />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
-            <Button type="submit" disabled={create.isPending} data-testid="class-form-submit">
+            <Button type="submit" disabled={create.isPending || !when} data-testid="class-form-submit">
               {role === "siswa" ? "Kirim Permintaan" : "Jadwalkan"}
             </Button>
           </DialogFooter>

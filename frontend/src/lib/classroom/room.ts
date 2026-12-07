@@ -68,7 +68,13 @@ export class MediaMesh {
   get micOn() { return !!this.tracks.audio?.enabled; }
   get camOn() { return !!this.tracks.cam; }
   get screenOn() { return !!this.tracks.screen; }
-  local(slot: Slot) { const t = this.tracks[slot]; return t ? new MediaStream([t]) : null; }
+  private ls: Partial<Record<Slot, MediaStream>> = {};
+  local(slot: Slot) {
+    const t = this.tracks[slot];
+    if (!t) return null;
+    if (this.ls[slot]?.getTracks()[0] !== t) this.ls[slot] = new MediaStream([t]);
+    return this.ls[slot] ?? null;
+  }
 
   async start(withMic: boolean) {
     if (withMic) {

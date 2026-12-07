@@ -17,6 +17,7 @@ import { ClassSocket, MediaMesh, type RoomMsg } from "@/lib/classroom/room";
 import type { ClassDetail, ClassMessage, ClassSession, ClassStatus } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { CriteriaPlanner, ensurePlan } from "@/components/ClassPlanning";
 
 type Peer = { peer_id: string; user_id: string; name: string; role: string };
 const ROLE_NAME: Record<string, string> = { teacher: "Teacher", student: "Student", observer: "Admin (pantau)" };
@@ -92,7 +93,8 @@ function SessionsDialog({ c, canGrade, open, onOpenChange }: { c: ClassDetail; c
   const qc = useQueryClient();
   const sessions = useQuery({ queryKey: ["class-sessions", c.id], queryFn: () => apiGet<ClassSession[]>(`/classes/${c.id}/sessions`), enabled: open });
   const [draft, setDraft] = useState<Record<number, Record<string, number>>>({});
-  const [settings, setSettings] = useState({ meetings_total: c.meetings_total, duration_min: c.duration_min, criteria: c.criteria.join(", ") });
+  const [settings, setSettings] = useState({ meetings_total: c.meetings_total, duration_min: c.duration_min });
+  const [plan, setPlan] = useState<string[][]>(c.meeting_criteria ?? []);
   const grade = useMutation({
     mutationFn: (s: ClassSession) => apiPut(`/classes/${c.id}/sessions/${s.no}/grade`, { scores: { ...s.scores, ...(draft[s.no] ?? {}) }, note: s.note }),
     onSuccess: () => {
@@ -102,14 +104,13 @@ function SessionsDialog({ c, canGrade, open, onOpenChange }: { c: ClassDetail; c
     onError: (e) => toast.error(errorMessage(e)),
   });
   const saveSettings = useMutation({
-    mutationFn: () => apiPatch(`/classes/${c.id}/settings`, { meetings_total: Number(settings.meetings_total), duration_min: Number(settings.duration_min), criteria: settings.criteria.split(",").map((x) => x.trim()).filter(Boolean) }),
+    mutationFn: () => apiPatch(`/classes/${c.id}/settings`, { meetings_total: Number(settings.meetings_total), duration_min: Number(settings.duration_min), criteria: c.criteria, meeting_criteria: ensurePlan(Number(settings.meetings_total), plan).map((r) => r.map((x) => x.trim()).filter(Boolean)) }),
     onSuccess: () => {
       toast.success("Pengaturan kelas disimpan");
       qc.invalidateQueries({ queryKey: ["class", c.id] });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const criteria = c.criteria.length ? c.criteria : ["Nilai"];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="class-sessions-dialog">
@@ -121,7 +122,7 @@ function SessionsDialog({ c, canGrade, open, onOpenChange }: { c: ClassDetail; c
           <div className="grid gap-3 rounded-2xl bg-slate-50 p-3 sm:grid-cols-3" data-testid="class-settings-form">
             <div className="grid gap-1"><Label>Jumlah pertemuan</Label><Input type="number" min={1} value={settings.meetings_total} onChange={(e) => setSettings({ ...settings, meetings_total: Number(e.target.value) })} data-testid="class-settings-meetings" /></div>
             <div className="grid gap-1"><Label>Durasi (menit)</Label><Input type="number" min={5} value={settings.duration_min} onChange={(e) => setSettings({ ...settings, duration_min: Number(e.target.value) })} data-testid="class-settings-duration" /></div>
-            <div className="grid gap-1"><Label>Indeks penilaian</Label><Input value={settings.criteria} placeholder="Logika, Kreativitas" onChange={(e) => setSettings({ ...settings, criteria: e.target.value })} data-testid="class-settings-criteria" /></div>
+            <div className="grid gap-1 sm:col-span-3"><Label>Indeks penilaian per pertemuan</Label><CriteriaPlanner meetings={Number(settings.meetings_total)} plan={plan} onChange={setPlan} /></div>
             <Button size="sm" className="rounded-full sm:col-span-3 sm:justify-self-end" onClick={() => saveSettings.mutate()} data-testid="class-settings-save"><Settings2 className="mr-1 h-4 w-4" /> Simpan pengaturan</Button>
           </div>
         )}
@@ -134,7 +135,7 @@ function SessionsDialog({ c, canGrade, open, onOpenChange }: { c: ClassDetail; c
                 <p className="text-xs text-slate-500">{formatDate(s.started_at)} · Rata-rata: <b data-testid={`class-session-avg-${s.no}`}>{s.average ?? "-"}</b></p>
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                {criteria.map((k) => (
+                {(s.criteria.length ? s.criteria : ["Nilai"]).map((k) => (
                   <label key={k} className="grid gap-1 text-xs font-semibold text-slate-600">{k}
                     <Input type="number" min={0} max={100} disabled={!canGrade} defaultValue={s.scores[k] ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [s.no]: { ...(d[s.no] ?? {}), [k]: Number(e.target.value) } }))} data-testid={`class-score-${s.no}-${k}`} />
                   </label>
@@ -166,6 +167,7 @@ export default function ClassRoom() {
   const [locked, setLocked] = useState(false);
   const [remoteScreen, setRemoteScreen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [big, setBig] = useState<string | null>(null);
   const [, bump] = useState(0);
   const meshRef = useRef<MediaMesh | null>(null);
   const peerRef = useRef("");
@@ -322,7 +324,7 @@ export default function ClassRoom() {
       {remotes.length > 0 || mesh?.camOn ? (
         <div className="flex gap-2 overflow-x-auto bg-slate-900 px-3 py-2" data-testid="classroom-video-strip">
           {mesh?.camOn && (
-            <div className="relative h-24 w-32 shrink-0 overflow-hidden rounded-xl bg-slate-800">
+            <div className="relative h-24 w-32 shrink-0 cursor-zoom-in overflow-hidden rounded-xl bg-slate-800" onClick={() => setBig("me")} data-testid="classroom-tile-me">
               <VideoEl stream={mesh.local("cam")} muted className="h-full w-full -scale-x-100 object-cover" testid="classroom-local-video" />
               <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[10px] text-white">Anda</span>
             </div>
@@ -331,20 +333,36 @@ export default function ClassRoom() {
             const rp = mesh?.peers.get(p.peer_id);
             const canMute = effStatus === "active" && p.role !== "observer" && p.user_id !== userId && (role === "observer" || (role === "teacher" && p.role === "student"));
             return (
-              <div key={p.peer_id} className="relative h-24 w-32 shrink-0 overflow-hidden rounded-xl bg-slate-800" data-testid={`classroom-tile-${p.role}`}>
+              <div key={p.peer_id} className={cn("relative h-24 w-32 shrink-0 overflow-hidden rounded-xl bg-slate-800", rp?.remote.cam && "cursor-zoom-in")} onClick={() => rp?.remote.cam && setBig(p.peer_id)} data-testid={`classroom-tile-${p.role}`}>
                 {rp?.remote.cam ? <VideoEl stream={rp.streams.cam} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-2xl font-extrabold text-slate-500">{p.name.slice(0, 1)}</div>}
                 <span className="absolute bottom-1 left-1 flex items-center gap-1 rounded bg-black/60 px-1 text-[10px] text-white">
                   {rp?.remote.mic ? <Mic className="h-3 w-3 text-emerald-400" /> : <MicOff className="h-3 w-3 text-rose-400" />} {p.name} ({ROLE_NAME[p.role] ?? p.role})
                 </span>
                 {rp && <span className={cn("absolute right-1 top-1 h-2 w-2 rounded-full", rp.state === "connected" ? "bg-emerald-400" : "bg-amber-400")} title={rp.state} />}
                 {canMute && (
-                  <button type="button" className="absolute right-1 top-4 rounded-full bg-rose-600 p-1 text-white" onClick={() => socket?.send({ type: "mute", to: p.peer_id })} data-testid={`voice-mute-peer-${p.role}`} title="Matikan mikrofon"><MicOff className="h-3 w-3" /></button>
+                  <button type="button" className="absolute right-1 top-4 rounded-full bg-rose-600 p-1 text-white" onClick={(e) => { e.stopPropagation(); socket?.send({ type: "mute", to: p.peer_id }); }} data-testid={`voice-mute-peer-${p.role}`} title="Matikan mikrofon"><MicOff className="h-3 w-3" /></button>
                 )}
               </div>
             );
           })}
         </div>
       ) : null}
+
+      {big && (() => {
+        const isMe = big === "me";
+        const peer = peers.find((p) => p.peer_id === big);
+        const stream = isMe ? mesh?.local("cam") : mesh?.peers.get(big)?.streams.cam;
+        if (!stream || (!isMe && !mesh?.peers.get(big)?.remote.cam) || (isMe && !mesh?.camOn)) return null;
+        return (
+          <div className="fixed left-1/2 top-24 z-[60] w-[min(760px,92vw)] -translate-x-1/2 overflow-hidden rounded-3xl border-4 border-slate-900 bg-slate-950 shadow-[8px_8px_0_0_#0F172A]" data-testid="camera-popup">
+            <div className="flex items-center justify-between bg-slate-900 px-4 py-2 text-sm font-bold text-white">
+              <span>{isMe ? "Kamera Anda" : `${peer?.name ?? "Peserta"} (${ROLE_NAME[peer?.role ?? ""] ?? ""})`}</span>
+              <button type="button" onClick={() => setBig(null)} className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-xs hover:bg-white/20" data-testid="camera-popup-restore"><X className="h-3.5 w-3.5" /> Kembalikan ukuran</button>
+            </div>
+            <VideoEl stream={stream} muted={isMe} className={cn("aspect-video w-full bg-black object-contain", isMe && "-scale-x-100")} testid="camera-popup-video" />
+          </div>
+        );
+      })()}
 
       <div className="relative">
         {showScreen && (

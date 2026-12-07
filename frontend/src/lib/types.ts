@@ -20,6 +20,7 @@ export interface ProductIn {
   meetings: number;
   duration_min: number;
   criteria: string[];
+  meeting_criteria: string[][];
 }
 
 export interface Product {
@@ -40,6 +41,7 @@ export interface Product {
   meetings: number;
   duration_min: number;
   criteria: string[];
+  meeting_criteria: string[][];
 }
 
 export interface ProductFull extends Product {
@@ -205,6 +207,7 @@ export interface Classroom {
   meetings_done: number;
   duration_min: number;
   criteria: string[];
+  meeting_criteria: string[][];
   locked: boolean;
 }
 
@@ -216,7 +219,10 @@ export interface ClassSession {
   scores: Record<string, number>;
   note: string;
   average: number | null;
+  criteria: string[];
 }
+
+export interface Slot { start: string; label: string; used: number; available: boolean }
 
 export interface StudentProgress {
   student_id: string;

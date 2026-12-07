@@ -111,7 +111,9 @@ def _prepare(body: ProductIn) -> dict:
     d["body_html"] = clean_html(d["body_html"])
     d["criteria"] = [c.strip()[:60] for c in d["criteria"] if c.strip()]
     if d["facility"] == "class" or d["type"] == "class":
+        from routers.classes import plan_criteria
         d["type"], d["facility"] = "class", "class"
+        d["meeting_criteria"] = plan_criteria(d["meetings"], d["meeting_criteria"], d["criteria"])
     if d["type"] == "ebook" and not d["body_html"] and not d["content_url"]:
         raise HTTPException(status_code=400, detail="Tulis isi ebook terlebih dahulu")
     if d["type"] == "video" and not d["content_url"]:

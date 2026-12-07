@@ -22,6 +22,7 @@ import type { AgeGroup, Facility, ProductFull, ProductIn, ProductType, UploadOut
 import { AGE_LABEL, FACILITY_LABEL } from "@/lib/format";
 import { useMyProducts } from "@/components/ProductManager";
 import { cn } from "@/lib/utils";
+import { CriteriaPlanner, ensurePlan } from "@/components/ClassPlanning";
 
 const MAX = 2 * 1024 * 1024;
 export async function uploadImage(file: File): Promise<string> {
@@ -45,7 +46,7 @@ export function pickImage(onUrl: (u: string) => void) {
   i.click();
 }
 
-const EMPTY: ProductIn = { title: "", description: "", type: "ebook", age_group: "9-13", price: 0, cover_url: "", content_url: "", published: true, preview_pages: [], abstract: "", body_html: "", facility: "animation", meetings: 4, duration_min: 60, criteria: [] };
+const EMPTY: ProductIn = { meeting_criteria: [], title: "", description: "", type: "ebook", age_group: "9-13", price: 0, cover_url: "", content_url: "", published: true, preview_pages: [], abstract: "", body_html: "", facility: "animation", meetings: 4, duration_min: 60, criteria: [] };
 
 function Tool({ on, active, children, label }: { on: () => void; active?: boolean; children: React.ReactNode; label: string }) {
   return (
@@ -112,7 +113,7 @@ export default function ArticleEditor() {
 
   const save = useMutation({
     mutationFn: () => {
-      const body: ProductIn = { ...form, type: form.facility === "class" ? "class" : form.type, body_html: ed?.getHTML() ?? "", criteria: criteria.split(",").map((x) => x.trim()).filter(Boolean), description: form.description || form.abstract || form.title };
+      const body: ProductIn = { ...form, type: form.facility === "class" ? "class" : form.type, body_html: ed?.getHTML() ?? "", criteria: criteria.split(",").map((x) => x.trim()).filter(Boolean), meeting_criteria: form.facility === "class" ? ensurePlan(form.meetings, form.meeting_criteria).map((r) => r.map((x) => x.trim()).filter(Boolean)) : [], description: form.description || form.abstract || form.title };
       return id ? apiPut<ProductFull>(`/products/${id}`, body) : apiPost<ProductFull>("/products", body);
     },
     onSuccess: () => {
@@ -151,7 +152,7 @@ export default function ArticleEditor() {
             <div className="grid grid-cols-2 gap-2">
               <div className="grid gap-1"><Label className="text-xs">Jumlah pertemuan</Label><Input type="number" min={1} value={form.meetings} onChange={(e) => set("meetings", Number(e.target.value))} data-testid="editor-meetings" /></div>
               <div className="grid gap-1"><Label className="text-xs">Durasi (menit)</Label><Input type="number" min={5} value={form.duration_min} onChange={(e) => set("duration_min", Number(e.target.value))} data-testid="editor-duration" /></div>
-              <div className="col-span-2 grid gap-1"><Label className="text-xs">Indeks penilaian (pisahkan koma)</Label><Input value={criteria} placeholder="Logika, Kreativitas, Kerapian" onChange={(e) => setCriteria(e.target.value)} data-testid="editor-criteria" /></div>
+              <div className="col-span-2 grid gap-1"><Label className="text-xs">Indeks penilaian per pertemuan</Label><CriteriaPlanner meetings={form.meetings} plan={form.meeting_criteria} onChange={(p) => set("meeting_criteria", p)} /></div>
             </div>
           )}
         </div>

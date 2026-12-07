@@ -31,6 +31,7 @@ class ProductIn(BaseModel):
     meetings: int = Field(default=4, ge=1, le=100)
     duration_min: int = Field(default=60, ge=5, le=480)
     criteria: list[str] = Field(default_factory=list, max_length=10)
+    meeting_criteria: list[list[str]] = Field(default_factory=list, max_length=100)
 
 
 class Product(BaseModel):
@@ -52,6 +53,7 @@ class Product(BaseModel):
     meetings: int = 4
     duration_min: int = 60
     criteria: list[str] = []
+    meeting_criteria: list[list[str]] = []
 
 
 class ProductFull(Product):

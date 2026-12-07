@@ -132,7 +132,9 @@ function noise(t0: number, dur: number, vol = 0.3, lp = 800) {
   s.start(t0);
 }
 /** Plays an animal sound; resolves with its length in seconds. */
+export const soundHook: { fn: ((id: string) => void) | null } = { fn: null };
 export function playSound(id: string): number {
+  soundHook.fn?.(id);
   ctx ??= new AudioContext();
   void ctx.resume();
   const t = ctx.currentTime + 0.01;

@@ -1,0 +1,60 @@
+{
+  "iteration": 2,
+  "mode": "generate",
+  "summary": "New acceptance_matrix (4 criteria) covering Coding Studio real-time sync, camera self-view popup, the 3-class online cap with its slot picker, and per-meeting assessment indices. Wrote 2 new backend pytest files and 4 new named browser checks (one existing module edited once to fix a real xdist cross-test race it introduced, then stabilized). Backend suite (11 tests) and all 4 browser checks pass cleanly, each re-verified at least once.",
+  "passed": 6,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Real-time Coding Studio sync in private class (teacher guru.test / student siswa.test)",
+      "name": "classroom-coding-studio-sync",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Two independent browser contexts (teacher + student) in a fresh TEST_tscheck_sync_* class (created/started/ended/declined by the check itself via the authenticated fetch session). Initial shared project (Cat sprite + 'Hello!' starter block) visible on both. Student added a sprite (Dog) -> teacher's sprite tile count matched within the poll window. Student switched backdrop to Space -> teacher's backdrop selection mirrored (screenshot shows identical Space backdrop + Dog/Cat sprites on teacher screen, synced via WS 'settings'/'stage'). Student pressed Run -> teacher's Stop button became enabled and teacher's stage showed the same 'Hello!' speech bubble on the Dog sprite. Teacher clicked Stop -> student's Stop button became disabled (run halted on both sides)."
+    },
+    {
+      "criterion": "Camera popup (own tile -> camera-popup with video; restore closes it)",
+      "name": "camera-popup-self-view",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Teacher (guru.test) in a TEST_camera_popup active class (ended/cleaned afterward), granted camera+microphone permissions, clicked 'Gabung audio & video', toggled camera on, clicked classroom-tile-me -> camera-popup opened with a live fake-device video feed rendered inside (screenshot shows the Chrome fake test pattern - green card with timestamp - inside the popup, proving a real MediaStream, not a blank element). Clicked 'Kembalikan ukuran' (camera-popup-restore) -> popup closed (count 0)."
+    },
+    {
+      "criterion": "Max 3 online classes + slot picker (UI)",
+      "name": "class-create-slot-picker-fills-up",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Teacher opened the create dialog, picked a far-future date in class-form-slot-picker, created 3 tscheck-slot-{a,b,c} classes all on the same slot button via the real create flow. Re-opening the dialog on the same date showed that exact slot button disabled with 'penuh' label (screenshot: 07:00 and 07:30 both struck-through 'penuh', others show 'N slot'). Re-run once against the public preview URL (https://robotik-edu-2--8xakuwbj.preview.emergentagent.com) - passed identically."
+    },
+    {
+      "criterion": "Max 3 online classes (API: 4th overlapping class -> 409; start when 3 active -> 409)",
+      "name": "test_tscheck_max_online_classes.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "test_fourth_overlapping_class_rejected: POST /classes x3 at the same far-future scheduled_at -> 201 each; 4th -> 409 'Slot penuh: sudah ada 3 kelas online...'. test_start_rejected_once_three_active: seeded 3 synthetic active class docs directly (arrange step, same collection the API reads) to deterministically saturate the global MAX_ONLINE=3 cap without racing other xdist worker modules, then POST /classes/{id}/start on a brand-new class -> 409 'Maksimal 3 kelas privat online bersamaan...'. 11/11 backend tests passed stably across 4 repeated full-suite runs (cd /app/backend && python -m pytest -q)."
+    },
+    {
+      "criterion": "Per-meeting assessment indices (UI: criteria-planner Tambah/remove)",
+      "name": "class-create-criteria-planner-add-remove",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Create dialog shows criteria-planner with 4 meeting blocks (default meetings=4), each pre-filled with exactly 2 indices (criteria-1-0/1-1 present, criteria-1-2 absent). Remove ('Hapus indeks') button disabled while a meeting has exactly 2 indices. Clicking criteria-add-1 added a 3rd index to meeting 1 only (meeting 2 untouched) and enabled its remove button; removing it brought the count back to 2 and disabled remove again."
+    },
+    {
+      "criterion": "Per-meeting assessment indices (API: meeting with 1 index -> 400; indices persist per meeting on finished sessions)",
+      "name": "test_tscheck_meeting_criteria_min_two.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /classes with meeting_criteria=[[Logika,Kreativitas],[HanyaSatu]] -> 400 'Pertemuan 2: minimal 2 indeks penilaian'. A valid 2-meeting plan with distinct indices per meeting -> 201, meeting_criteria stored as submitted; after start+end, GET /classes/{id}/sessions shows session no.1 carrying meeting 1's own indices (['Logika','Kreativitas']), not meeting 2's."
+    }
+  ],
+  "notes": [
+    "test_tscheck_max_online_classes.py (new) initially caused a real cross-test race under the mandated '-n 2 --dist loadscope' xdist config: exhausting the global MAX_ONLINE=3 cap via live start-calls made the pre-existing test_tscheck_lock_meetings_grades fail intermittently (expected 200, got 409) because the cap is genuinely global/shared across the whole app, not scoped per teacher. Fixed by seeding the 3 'active' rows directly in Mongo as an arrange step (not mocking the endpoint under test - the start endpoint is still exercised for real) to shrink the contention window to a single HTTP call; full suite now passes consistently across 4 repeated runs with no collateral failures.",
+    "Only 4 criteria were in this iteration's acceptance_matrix; all 4 covered (2 browser-only UI flows that are inherently cross-browser/real-time and not API-bearing on their own merit beyond what's already covered by the other two; 2 criteria that are both UI- and API-bearing got one artifact per lane).",
+    "SPEC.md does not yet contain a 'Revisi v6' heading referenced in the briefing (only 'Revisi v5' exists) - the features themselves (slot picker, per-meeting criteria, camera popup, max-3 cap, collab sync) are all implemented and were verified directly against the running code/UI, so this is a documentation gap, not a blocker.",
+    "Left-over tscheck-/TEST_-prefixed classes from this and prior iterations remain in the DB (all status scheduled/ended/declined, none active) - acceptable residue in the tscheck-/TEST_ namespace per fixture-discipline rules; no app seed data or real user data was touched."
+  ]
+}
