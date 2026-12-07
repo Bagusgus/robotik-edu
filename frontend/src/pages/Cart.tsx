@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { ShoppingCart, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api";
+import { useState } from "react";
+import { PayMethodPicker, useDefaultMethod } from "@/pages/Events";
 import type { CheckoutOut, Product } from "@/lib/types";
 import { TYPE_LABEL, rupiah } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -16,8 +18,10 @@ export default function Cart() {
     mutationFn: (id: string) => apiDelete<Product[]>(`/cart/${id}`),
     onSuccess: (d) => qc.setQueryData(["cart"], d),
   });
+  const def = useDefaultMethod();
+  const [method, setMethod] = useState<"card" | "ewallet" | null>(null);
   const checkout = useMutation({
-    mutationFn: () => apiPost<CheckoutOut>("/payments/checkout", { product_ids: (data ?? []).map((p) => p.id), origin_url: window.location.origin }),
+    mutationFn: () => apiPost<CheckoutOut>("/payments/checkout", { product_ids: (data ?? []).map((p) => p.id), origin_url: window.location.origin, method: method ?? def }),
     onSuccess: (r) => {
       window.location.href = r.url;
     },
@@ -58,6 +62,7 @@ export default function Cart() {
             <p className="text-sm text-slate-500">Total</p>
             <p className="text-2xl font-extrabold" data-testid="cart-total">{rupiah(total)}</p>
           </div>
+          <div className="w-64"><PayMethodPicker value={method ?? def} onChange={setMethod} /></div>
           <Button className="h-12 rounded-full bg-orange-500 px-6 text-base hover:bg-orange-600" onClick={() => checkout.mutate()} disabled={checkout.isPending} data-testid="cart-checkout-button">
             {checkout.isPending ? "Mengarahkan..." : "Bayar Sekarang"}
           </Button>

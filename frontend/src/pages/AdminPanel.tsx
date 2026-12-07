@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import ProductManager from "@/components/ProductManager";
+import { EventManager } from "@/pages/Events";
 import { useMe } from "@/hooks/useMe";
 import { apiGet, apiPatch, errorMessage } from "@/lib/api";
 import type { AdminStats, Role, Transaction, UsersPage } from "@/lib/types";
@@ -73,6 +74,16 @@ function UsersTable() {
               <TableCell className="font-semibold">
                 {u.name || "-"} {u.user_id === me?.user_id && <Badge variant="outline">Anda</Badge>}
                 {u.teacher_request === "pending" && <Badge className="ml-1 bg-amber-500" data-testid={`admin-teacher-request-${u.user_id}`}>Minta jadi Teacher</Badge>}
+                {u.teacher_application && (
+                  <details className="mt-1 text-xs font-normal text-slate-600" data-testid={`admin-teacher-application-${u.user_id}`}>
+                    <summary className="cursor-pointer font-semibold text-indigo-600">Data pendaftaran Teacher</summary>
+                    <p>Nama: {u.teacher_application.name} · Lahir: {u.teacher_application.birth_date}</p>
+                    <p>Alamat: {u.teacher_application.address}</p>
+                    <p>WhatsApp: {u.teacher_application.whatsapp}</p>
+                    <p>Pendidikan: {u.teacher_application.education} · Pengalaman: {u.teacher_application.experience}</p>
+                    <a href={u.teacher_application.certificate_url} target="_blank" rel="noreferrer" className="text-indigo-600 underline">Sertifikat</a>
+                  </details>
+                )}
               </TableCell>
               <TableCell>{u.email}</TableCell>
               <TableCell className="text-xs text-slate-500">{formatDate(u.created_at)}</TableCell>
@@ -154,11 +165,13 @@ export default function AdminPanel() {
           <TabsTrigger value="pengguna" data-testid="admin-tab-users">Pengguna & Peran</TabsTrigger>
           <TabsTrigger value="materi" data-testid="admin-tab-products">Semua Materi</TabsTrigger>
           <TabsTrigger value="transaksi" data-testid="admin-tab-transactions">Transaksi</TabsTrigger>
+          <TabsTrigger value="event" data-testid="admin-tab-events">Event</TabsTrigger>
         </TabsList>
         <TabsContent value="ringkasan" className="mt-5"><Stats /></TabsContent>
         <TabsContent value="pengguna" className="mt-5"><UsersTable /></TabsContent>
         <TabsContent value="materi" className="mt-5"><ProductManager heading="Semua Materi" /></TabsContent>
         <TabsContent value="transaksi" className="mt-5"><Transactions /></TabsContent>
+        <TabsContent value="event" className="mt-5"><EventManager /></TabsContent>
       </Tabs>
     </div>
   );

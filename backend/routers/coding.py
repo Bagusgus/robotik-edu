@@ -12,20 +12,21 @@ from models.schemas import now_iso
 router = APIRouter()
 
 Board = Literal["uno", "nano", "nano_old", "mega"]
-Mode = Literal["live", "upload"]
+Mode = Literal["live", "upload", "animation", "robot"]
 Editor = Literal["block", "text"]
 
 
 class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     board: Board = "uno"
-    mode: Mode = "live"
+    mode: Mode = "animation"
     editor: Editor = "block"
     blocks_json: str = Field(default="", max_length=500_000)
     code: str = Field(default="", max_length=100_000)
 
 
 class Project(ProjectIn):
+    class_id: str = ""
     id: str
     owner_id: str
     created_at: str
@@ -35,6 +36,7 @@ class Project(ProjectIn):
 class ProjectSummary(BaseModel):
     id: str
     name: str
+    class_id: str = ""
     board: Board
     mode: Mode
     editor: Editor

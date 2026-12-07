@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from lib.auth import current_member, require_role
 from lib.db import db
+from lib.moderation import clean_html
 from models.schemas import Product, ProductAccess, ProductFull, ProductIn, now_iso
 
 router = APIRouter()
@@ -28,7 +29,7 @@ async def list_products(type: Optional[str] = None, age: Optional[str] = None, q
         query["age_group"] = age
     if q:
         query["title"] = {"$regex": q, "$options": "i"}
-    docs = await db.products.find(query, {"_id": 0, "content_url": 0}).sort("created_at", -1).to_list(500)
+    docs = await db.products.find(query, {"_id": 0, "content_url": 0, "body_html": 0}).sort("created_at", -1).to_list(500)
     return docs
 
 
@@ -40,7 +41,7 @@ async def my_products(member: dict = Depends(require_role("guru", "admin"))):
 
 @router.get("/products/{product_id}", response_model=Product)
 async def get_product(product_id: str):
-    doc = await db.products.find_one({"id": product_id, "published": True}, {"_id": 0, "content_url": 0})
+    doc = await db.products.find_one({"id": product_id, "published": True}, {"_id": 0, "content_url": 0, "body_html": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Materi tidak ditemukan")
     return doc
@@ -64,7 +65,7 @@ async def product_access(product_id: str, member: dict = Depends(current_member)
         reason = "purchased"
     else:
         return ProductAccess(has_access=False, reason="none")
-    return ProductAccess(has_access=True, reason=reason, content_url=doc["content_url"])
+    return ProductAccess(has_access=True, reason=reason, content_url=doc.get("content_url", ""), body_html=doc.get("body_html", ""))
 
 
 _preview_cache: dict[str, bytes] = {}
@@ -105,10 +106,23 @@ async def enroll_free(product_id: str, member: dict = Depends(current_member)):
     return {"ok": True}
 
 
+def _prepare(body: ProductIn) -> dict:
+    d = body.model_dump()
+    d["body_html"] = clean_html(d["body_html"])
+    d["criteria"] = [c.strip()[:60] for c in d["criteria"] if c.strip()]
+    if d["facility"] == "class" or d["type"] == "class":
+        d["type"], d["facility"] = "class", "class"
+    if d["type"] == "ebook" and not d["body_html"] and not d["content_url"]:
+        raise HTTPException(status_code=400, detail="Tulis isi ebook terlebih dahulu")
+    if d["type"] == "video" and not d["content_url"]:
+        raise HTTPException(status_code=400, detail="Isi link video (YouTube/MP4)")
+    return d
+
+
 @router.post("/products", response_model=ProductFull, status_code=201)
 async def create_product(body: ProductIn, member: dict = Depends(require_role("guru", "admin"))):
     doc = {
-        **body.model_dump(),
+        **_prepare(body),
         "id": str(uuid.uuid4()),
         "owner_id": member["user_id"],
         "teacher_name": member.get("name") or "Guru RoboEdu",
@@ -123,7 +137,7 @@ async def create_product(body: ProductIn, member: dict = Depends(require_role("g
 async def update_product(product_id: str, body: ProductIn, member: dict = Depends(require_role("guru", "admin"))):
     scope = {} if member["role"] == "admin" else {"owner_id": member["user_id"]}
     doc = await db.products.find_one_and_update(
-        {"id": product_id, **scope}, {"$set": body.model_dump()}, projection={"_id": 0}, return_document=True
+        {"id": product_id, **scope}, {"$set": _prepare(body)}, projection={"_id": 0}, return_document=True
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Materi tidak ditemukan")

@@ -4,7 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, BookOpen, CheckCircle2, Lock, PlayCircle, ShoppingCart, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import ContentViewer from "@/components/ContentViewer";
+import ContentViewer, { Article } from "@/components/ContentViewer";
+import { PayMethodPicker, useDefaultMethod } from "@/pages/Events";
+import { useState } from "react";
+import { FACILITY_LABEL } from "@/lib/format";
 import { useMe } from "@/hooks/useMe";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import type { CheckoutOut, Product, ProductAccess } from "@/lib/types";
@@ -62,8 +65,10 @@ export default function ProductDetail() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const def = useDefaultMethod();
+  const [method, setMethod] = useState<"card" | "ewallet" | null>(null);
   const checkout = useMutation({
-    mutationFn: () => apiPost<CheckoutOut>("/payments/checkout", { product_id: id, origin_url: window.location.origin }),
+    mutationFn: () => apiPost<CheckoutOut>("/payments/checkout", { product_id: id, origin_url: window.location.origin, method: method ?? def }),
     onSuccess: (r) => {
       window.location.href = r.url;
     },
@@ -89,7 +94,21 @@ export default function ProductDetail() {
       {p && (
         <div className="mt-6 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
           <div className="space-y-6">
-            {p.type === "ebook" && !access.data?.has_access && p.preview_pages?.length ? (
+            {p.type === "ebook" && access.data?.has_access && access.data.body_html ? (
+              <Article html={access.data.body_html} />
+            ) : p.type === "ebook" && !access.data?.has_access && p.abstract ? (
+              <div className="space-y-3" data-testid="ebook-abstract">
+                <article className="article-body rounded-3xl border-2 border-slate-200 bg-white px-6 py-8 sm:px-10">
+                  <h1>{p.title}</h1>
+                  <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Abstrak</p>
+                  <p className="whitespace-pre-line">{p.abstract}</p>
+                </article>
+                <div className="flex items-center gap-3 rounded-2xl border-4 border-slate-900 bg-slate-900 p-5 text-white" data-testid="ebook-locked-cover">
+                  <Lock className="h-8 w-8 shrink-0" />
+                  <div><p className="font-bold">Isi ebook terkunci</p><p className="text-sm text-slate-300">Beli ebook ini untuk membaca seluruh tulisan.</p></div>
+                </div>
+              </div>
+            ) : p.type === "ebook" && !access.data?.has_access && p.preview_pages?.length ? (
               <EbookPreview p={p} />
             ) : access.data?.has_access && access.data.content_url && p.type !== "class" ? (
               <ContentViewer type={p.type} url={access.data.content_url} title={p.title} />
@@ -117,6 +136,7 @@ export default function ProductDetail() {
                 <Icon className="h-3.5 w-3.5" /> {TYPE_LABEL[p.type]}
               </span>
               <span className={cn("rounded-full px-3 py-1 text-xs font-bold", AGE_STYLE[p.age_group])}>{AGE_LABEL[p.age_group]}</span>
+              <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800" data-testid="detail-facility">{FACILITY_LABEL[p.facility] ?? FACILITY_LABEL.animation}{p.facility === "class" ? ` · ${p.meetings}x pertemuan` : ""}</span>
             </div>
             <h1 className="mt-4 text-2xl font-extrabold leading-tight text-slate-900 sm:text-3xl" data-testid="detail-title">
               {p.title}
@@ -126,6 +146,7 @@ export default function ProductDetail() {
               {rupiah(p.price)}
             </p>
 
+            {isSignedIn && !access.data?.has_access && p.price > 0 && <div className="mt-4"><PayMethodPicker value={method ?? def} onChange={setMethod} /></div>}
             <div className="mt-6">
               {!isSignedIn ? (
                 <Button
@@ -160,7 +181,7 @@ export default function ProductDetail() {
             <ul className="mt-6 space-y-2 text-sm text-slate-600">
               <li>✔ Akses selamanya setelah pembelian</li>
               <li>✔ Bisa dipelajari bersama teacher di Kelas Privat</li>
-              <li>✔ Pembayaran aman via Stripe</li>
+              <li>✔ Bayar dengan GoPay, OVO, DANA, atau kartu</li>
             </ul>
           </aside>
         </div>

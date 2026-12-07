@@ -1,5 +1,6 @@
 // Hand-written mirrors of backend/models/schemas.py — keep in sync.
 export type ProductType = "ebook" | "video" | "class";
+export type Facility = "animation" | "robot" | "class";
 export type AgeGroup = "5-8" | "9-13" | "14-18";
 export type Role = "admin" | "guru" | "siswa";
 
@@ -13,6 +14,12 @@ export interface ProductIn {
   content_url: string;
   published: boolean;
   preview_pages: number[];
+  abstract: string;
+  body_html: string;
+  facility: Facility;
+  meetings: number;
+  duration_min: number;
+  criteria: string[];
 }
 
 export interface Product {
@@ -28,16 +35,23 @@ export interface Product {
   published: boolean;
   created_at: string;
   preview_pages: number[];
+  abstract: string;
+  facility: Facility;
+  meetings: number;
+  duration_min: number;
+  criteria: string[];
 }
 
 export interface ProductFull extends Product {
   content_url: string;
+  body_html: string;
 }
 
 export interface ProductAccess {
   has_access: boolean;
   reason: "purchased" | "free" | "staff" | "owner" | "none" | "guest";
   content_url: string | null;
+  body_html: string;
 }
 
 export interface Me {
@@ -50,6 +64,17 @@ export interface Me {
   region: string;
   teacher_request: string;
   can_use_hardware: boolean;
+  can_use_robot: boolean;
+}
+
+export interface TeacherApplication {
+  name: string;
+  birth_date: string;
+  address: string;
+  whatsapp: string;
+  education: string;
+  experience: string;
+  certificate_url: string;
 }
 
 export interface UserRow {
@@ -59,6 +84,7 @@ export interface UserRow {
   role: Role;
   created_at: string;
   teacher_request: string;
+  teacher_application: TeacherApplication | null;
 }
 
 export interface UsersPage {
@@ -85,6 +111,7 @@ export interface PaymentStatus {
   status: string;
   payment_status: string;
   product_id: string;
+  kind: string;
 }
 
 export interface Transaction {
@@ -92,6 +119,8 @@ export interface Transaction {
   user_id: string;
   user_email: string;
   product_id: string;
+  provider: string;
+  kind: string;
   product_title: string;
   amount: number;
   currency: string;
@@ -119,13 +148,14 @@ export type CodingBoard = "uno" | "nano" | "nano_old" | "mega";
 export interface CodingProjectIn {
   name: string;
   board: CodingBoard;
-  mode: "live" | "upload";
+  mode: "live" | "upload" | "animation" | "robot";
   editor: "block" | "text";
   blocks_json: string;
   code: string;
 }
 
 export interface CodingProject extends CodingProjectIn {
+  class_id: string;
   id: string;
   owner_id: string;
   created_at: string;
@@ -135,8 +165,9 @@ export interface CodingProject extends CodingProjectIn {
 export interface CodingProjectSummary {
   id: string;
   name: string;
+  class_id: string;
   board: CodingBoard;
-  mode: "live" | "upload";
+  mode: "live" | "upload" | "animation" | "robot";
   editor: "block" | "text";
   updated_at: string;
 }
@@ -170,12 +201,40 @@ export interface Classroom {
   created_at: string;
   started_at: string;
   ended_at: string;
+  meetings_total: number;
+  meetings_done: number;
+  duration_min: number;
+  criteria: string[];
+  locked: boolean;
+}
+
+export interface ClassSession {
+  class_id: string;
+  no: number;
+  started_at: string;
+  ended_at: string;
+  scores: Record<string, number>;
+  note: string;
+  average: number | null;
+}
+
+export interface StudentProgress {
+  student_id: string;
+  student_name: string;
+  class_id: string;
+  class_title: string;
+  teacher_name: string;
+  meetings_done: number;
+  meetings_total: number;
+  status: string;
+  average: number | null;
+  sessions: ClassSession[];
 }
 
 export interface ClassProject {
   blocks_json: string;
   code: string;
-  mode: "live" | "upload";
+  mode: string;
   board: CodingBoard;
   editor: "block" | "text";
 }
@@ -215,3 +274,18 @@ export interface ClassStats {
   students: PersonClassStats[];
   teachers: PersonClassStats[];
 }
+
+// Messages — mirrors backend/routers/messages.py
+export interface DirectMessage { id: string; from_id: string; to_id: string; text: string; read: boolean; created_at: string }
+export interface Contact { user_id: string; name: string; role: Role; last_text: string; last_at: string; unread: number }
+export interface Unread { count: number }
+
+// Uploads — backend/routers/uploads.py
+export interface UploadOut { id: string; url: string }
+
+// Events — mirrors backend/routers/events.py
+export interface EventIn { title: string; description: string; poster_url: string; date: string; time: string; location: string; price: number; published: boolean }
+export interface AppEvent extends EventIn { id: string; created_at: string; registrants: number }
+export interface Registration { id: string; event_id: string; event_title: string; name: string; address: string; whatsapp: string; email: string; amount: number; payment_status: string; created_at: string }
+export interface RegisterOut { registration: Registration; payment_url: string }
+export interface PaymentMethods { card: boolean; ewallet: boolean }

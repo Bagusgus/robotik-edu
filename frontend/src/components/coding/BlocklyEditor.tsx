@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Blockly from "blockly/core";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 export default function BlocklyEditor({
   toolbox,
@@ -7,17 +8,20 @@ export default function BlocklyEditor({
   onReady,
   onChange,
   readOnly = false,
+  locked = false,
 }: {
   toolbox: object;
   initialState: object | null;
   onReady: (ws: Blockly.WorkspaceSvg) => void;
   onChange: (e: Blockly.Events.Abstract) => void;
   readOnly?: boolean;
+  locked?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const wsRef = useRef<Blockly.WorkspaceSvg | null>(null);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
+  const [palette, setPalette] = useState(true);
 
   useEffect(() => {
     if (!host.current) return;
@@ -26,7 +30,7 @@ export default function BlocklyEditor({
       readOnly,
       renderer: "zelos",
       trashcan: true,
-      zoom: { controls: true, wheel: true, startScale: 0.8 },
+      zoom: { controls: true, wheel: true, startScale: 0.75 },
       grid: { spacing: 24, length: 2, colour: "#dbe2f0", snap: true },
       move: { scrollbars: true, drag: true, wheel: false },
     });
@@ -41,6 +45,10 @@ export default function BlocklyEditor({
       }
     }
     const listener = (e: Blockly.Events.Abstract) => {
+      // auto-close the open palette flyout when the child clicks/drags on the canvas
+      if (e.type === Blockly.Events.CLICK || (e.type === Blockly.Events.BLOCK_DRAG && (e as Blockly.Events.BlockDrag).isStart === false)) {
+        ws.getToolbox()?.clearSelection();
+      }
       if (!e.isUiEvent) changeRef.current(e);
     };
     ws.addChangeListener(listener);
@@ -61,5 +69,31 @@ export default function BlocklyEditor({
     if (!readOnly) wsRef.current?.updateToolbox(toolbox as Blockly.utils.toolbox.ToolboxDefinition);
   }, [toolbox, readOnly]);
 
-  return <div ref={host} className="absolute inset-0" data-testid="blockly-workspace" />;
+  const togglePalette = () => {
+    const tb = wsRef.current?.getToolbox();
+    if (!tb) return;
+    tb.clearSelection();
+    tb.setVisible(!palette);
+    setPalette(!palette);
+    setTimeout(() => wsRef.current && Blockly.svgResize(wsRef.current), 0);
+  };
+
+  return (
+    <>
+      <div ref={host} className="absolute inset-0" data-testid="blockly-workspace" />
+      {!readOnly && (
+        <button
+          type="button"
+          onClick={togglePalette}
+          className="absolute right-3 top-3 z-20 inline-flex items-center gap-1 rounded-full border-2 border-slate-200 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm transition-colors duration-150 hover:bg-indigo-50"
+          data-testid="coding-palette-toggle"
+        >
+          {palette ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />} {palette ? "Hide blocks" : "Show blocks"}
+        </button>
+      )}
+      {locked && (
+        <div className="absolute inset-0 z-30 cursor-not-allowed bg-slate-900/5" data-testid="coding-locked-overlay" title="Hanya bisa memantau" />
+      )}
+    </>
+  );
 }

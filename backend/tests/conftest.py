@@ -45,3 +45,41 @@ async def aclient():
 
 
 # --- app-specific fixtures below this line ---
+
+import json
+import subprocess
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="session")
+def clerk_tokens() -> dict:
+    """Fresh bearer tokens for admin/guru/siswa test users (regenerated each run; ~1h TTL)."""
+    subprocess.run(["python", "scripts/clerk_test_users.py"], cwd=str(BACKEND_DIR), check=True, capture_output=True)
+    return json.loads(Path("/tmp/clerk_tokens.json").read_text())
+
+
+@pytest.fixture
+def admin_headers(clerk_tokens):
+    return {"Authorization": f"Bearer {clerk_tokens['admin']['token']}"}
+
+
+@pytest.fixture
+def guru_headers(clerk_tokens):
+    return {"Authorization": f"Bearer {clerk_tokens['guru']['token']}"}
+
+
+@pytest.fixture
+def siswa_headers(clerk_tokens):
+    return {"Authorization": f"Bearer {clerk_tokens['siswa']['token']}"}
+
+
+@pytest.fixture
+def guru_id(clerk_tokens):
+    return clerk_tokens["guru"]["user_id"]
+
+
+@pytest.fixture
+def siswa_id(clerk_tokens):
+    return clerk_tokens["siswa"]["user_id"]

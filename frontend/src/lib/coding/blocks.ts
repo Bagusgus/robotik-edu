@@ -1,301 +1,278 @@
-// PictoBlox-style blocks: definitions, toolboxes and two generators (Live JS + Arduino C++).
+// Shared Blockly setup (English, round PictoBlox-style palettes) + Robot mode blocks and the Arduino C++ generator.
 import * as Blockly from "blockly/core";
 import "blockly/blocks";
-import * as Id from "blockly/msg/id";
-import { javascriptGenerator, Order as JsOrder } from "blockly/javascript";
+import * as En from "blockly/msg/en";
 import { getBoard } from "./boards";
 
-Blockly.setLocale(Id as unknown as Record<string, string>);
+Blockly.setLocale(En as unknown as Record<string, string>);
 
 export const COLORS = {
   events: "#FFBF00",
   control: "#FFAB19",
   arduino: "#0FBD8C",
+  sensors: "#2E8BC0",
+  actuators: "#E8553E",
   motion: "#4C97FF",
   looks: "#9966FF",
+  sound: "#CF63CF",
+  sensing: "#5CB1D6",
   operators: "#59C059",
   variables: "#FF8C1A",
   serial: "#5CB1D6",
 };
 
+// ---------- round category bubbles (like PictoBlox) ----------
+class RoundCategory extends Blockly.ToolboxCategory {
+  override createIconDom_() {
+    const dot = document.createElement("span");
+    dot.className = "rb-cat-dot";
+    dot.style.background = this.colour_;
+    return dot;
+  }
+  override addColourBorder_() {
+    /* bubbles replace the coloured border */
+  }
+}
+Blockly.registry.register(Blockly.registry.Type.TOOLBOX_ITEM, Blockly.ToolboxCategory.registrationName, RoundCategory, true);
+
+export const GREEN_FLAG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 2v20" stroke="#1F7A1F" stroke-width="2.2" stroke-linecap="round"/><path d="M6 3c4-2 7 2 12 0v10c-5 2-8-2-12 0z" fill="#22C55E" stroke="#15803D" stroke-width="1.2"/></svg>',
+  );
+
 type Opt = [string, string];
 const digitalOpts = (): Opt[] => getBoard().digitalPins.map((p) => [String(p), String(p)]);
 const pwmOpts = (): Opt[] => getBoard().pwmPins.map((p) => [`${p} ~`, String(p)]);
-const analogOpts = (): Opt[] =>
-  Array.from({ length: getBoard().analogChannels }, (_, i): Opt => [`A${i}`, String(i)]);
+const analogOpts = (): Opt[] => Array.from({ length: getBoard().analogChannels }, (_, i): Opt => [`A${i}`, String(i)]);
+export const KEY_OPTS: Opt[] = [["space", "space"], ["up arrow", "up"], ["down arrow", "down"], ["left arrow", "left"], ["right arrow", "right"], ["enter", "enter"], ["shift", "shift"]];
+export const KEY_CHAR: Record<string, string> = { space: "S", up: "U", down: "D", left: "L", right: "R", enter: "E", shift: "H" };
 
 type BlockInit = (this: Blockly.Block) => void;
-const def = (type: string, init: BlockInit) => {
+export const def = (type: string, init: BlockInit) => {
   Blockly.Blocks[type] = { init };
 };
+export const stmt = (b: Blockly.Block, colour: string) => {
+  b.setInputsInline(true);
+  b.setPreviousStatement(true);
+  b.setNextStatement(true);
+  b.setColour(colour);
+};
+export const hat = (b: Blockly.Block, colour: string) => {
+  b.setNextStatement(true);
+  b.setColour(colour);
+  // zelos renders a "hat" when there is no previous connection
+};
+const reporter = (b: Blockly.Block, colour: string, check: string = "Number") => {
+  b.setOutput(true, check);
+  b.setColour(colour);
+};
 
-// ---------- definitions ----------
-def("event_whenflag", function () {
-  this.appendDummyInput().appendField("ketika 🚩 diklik");
-  this.setNextStatement(true);
-  this.setColour(COLORS.events);
-  this.setTooltip("Jalankan skrip saat tombol bendera hijau diklik (Mode Live)");
-});
-def("event_arduino_start", function () {
-  this.appendDummyInput().appendField("ketika Arduino menyala");
-  this.setNextStatement(true);
-  this.setColour(COLORS.events);
-  this.setTooltip("Skrip utama yang di-upload ke Arduino (Mode Upload)");
-});
+// ---------- shared control ----------
 def("ctrl_wait", function () {
-  this.appendValueInput("SECS").setCheck("Number").appendField("tunggu");
-  this.appendDummyInput().appendField("detik");
-  this.setInputsInline(true);
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.control);
+  this.appendValueInput("SECS").setCheck("Number").appendField("wait");
+  this.appendDummyInput().appendField("seconds");
+  stmt(this, COLORS.control);
 });
 def("ctrl_forever", function () {
-  this.appendDummyInput().appendField("selamanya");
+  this.appendDummyInput().appendField("forever");
   this.appendStatementInput("DO");
   this.setPreviousStatement(true);
   this.setColour(COLORS.control);
 });
+def("ctrl_for", function () {
+  this.appendDummyInput().appendField("count").appendField(new Blockly.FieldVariable("i"), "VAR").appendField("from");
+  this.appendValueInput("FROM").setCheck("Number");
+  this.appendValueInput("TO").setCheck("Number").appendField("to");
+  this.appendValueInput("BY").setCheck("Number").appendField("in steps of");
+  this.appendStatementInput("DO");
+  stmt(this, COLORS.control);
+});
+
+// ---------- robot ----------
+def("event_arduino_start", function () {
+  this.appendDummyInput().appendField("when Arduino starts up");
+  hat(this, COLORS.events);
+});
+def("event_robot_key", function () {
+  this.appendDummyInput().appendField("when").appendField(new Blockly.FieldDropdown(KEY_OPTS), "KEY").appendField("key pressed");
+  this.appendStatementInput("DO");
+  this.setColour(COLORS.events);
+  this.setTooltip("Runs on the Arduino when this key is pressed on the computer keyboard (Serial Monitor must be connected)");
+});
+def("robot_key_pressed", function () {
+  this.appendDummyInput().appendField("key").appendField(new Blockly.FieldDropdown(KEY_OPTS), "KEY").appendField("pressed?");
+  reporter(this, COLORS.sensing, "Boolean");
+});
 def("io_digital_write", function () {
-  this.appendDummyInput()
-    .appendField("atur pin digital")
-    .appendField(new Blockly.FieldDropdown(digitalOpts), "PIN")
-    .appendField("ke")
-    .appendField(new Blockly.FieldDropdown([["HIGH", "1"], ["LOW", "0"]]), "VAL");
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.arduino);
+  this.appendDummyInput().appendField("set digital pin").appendField(new Blockly.FieldDropdown(digitalOpts), "PIN")
+    .appendField("to").appendField(new Blockly.FieldDropdown([["HIGH", "1"], ["LOW", "0"]]), "VAL");
+  stmt(this, COLORS.arduino);
 });
 def("io_pwm_write", function () {
-  this.appendValueInput("VAL").setCheck("Number")
-    .appendField("atur pin PWM").appendField(new Blockly.FieldDropdown(pwmOpts), "PIN").appendField("ke");
+  this.appendValueInput("VAL").setCheck("Number").appendField("set PWM pin").appendField(new Blockly.FieldDropdown(pwmOpts), "PIN").appendField("to");
   this.appendDummyInput().appendField("(0-255)");
-  this.setInputsInline(true);
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.arduino);
-});
-def("io_servo_write", function () {
-  this.appendValueInput("ANGLE").setCheck("Number")
-    .appendField("atur servo di pin").appendField(new Blockly.FieldDropdown(digitalOpts), "PIN").appendField("ke sudut");
-  this.setInputsInline(true);
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.arduino);
+  stmt(this, COLORS.arduino);
 });
 def("io_digital_read", function () {
-  this.appendDummyInput().appendField("baca pin digital").appendField(new Blockly.FieldDropdown(digitalOpts), "PIN");
-  this.setOutput(true, "Number");
-  this.setColour(COLORS.arduino);
+  this.appendDummyInput().appendField("read digital pin").appendField(new Blockly.FieldDropdown(digitalOpts), "PIN");
+  reporter(this, COLORS.arduino);
 });
 def("io_analog_read", function () {
-  this.appendDummyInput().appendField("baca pin analog").appendField(new Blockly.FieldDropdown(analogOpts), "PIN");
-  this.setOutput(true, "Number");
-  this.setColour(COLORS.arduino);
+  this.appendDummyInput().appendField("read analog pin").appendField(new Blockly.FieldDropdown(analogOpts), "PIN");
+  reporter(this, COLORS.arduino);
 });
 def("io_tone", function () {
-  this.appendValueInput("FREQ").setCheck("Number")
-    .appendField("bunyikan buzzer pin").appendField(new Blockly.FieldDropdown(digitalOpts), "PIN").appendField("nada");
-  this.appendValueInput("MS").setCheck("Number").appendField("Hz selama");
+  this.appendValueInput("FREQ").setCheck("Number").appendField("play tone on pin").appendField(new Blockly.FieldDropdown(digitalOpts), "PIN").appendField("frequency");
+  this.appendValueInput("MS").setCheck("Number").appendField("Hz for");
   this.appendDummyInput().appendField("ms");
-  this.setInputsInline(true);
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.arduino);
-});
-def("io_ultrasonic", function () {
-  this.appendDummyInput()
-    .appendField("jarak ultrasonik (cm) trig")
-    .appendField(new Blockly.FieldDropdown(digitalOpts), "TRIG")
-    .appendField("echo")
-    .appendField(new Blockly.FieldDropdown(digitalOpts), "ECHO");
-  this.setOutput(true, "Number");
-  this.setColour(COLORS.arduino);
+  stmt(this, COLORS.arduino);
 });
 def("io_millis", function () {
-  this.appendDummyInput().appendField("waktu sejak menyala (ms)");
-  this.setOutput(true, "Number");
-  this.setColour(COLORS.arduino);
+  this.appendDummyInput().appendField("milliseconds since start");
+  reporter(this, COLORS.arduino);
+});
+def("sensor_ultrasonic", function () {
+  this.appendDummyInput().appendField("ultrasonic distance (cm) trig").appendField(new Blockly.FieldDropdown(digitalOpts), "TRIG")
+    .appendField("echo").appendField(new Blockly.FieldDropdown(digitalOpts), "ECHO");
+  reporter(this, COLORS.sensors);
+});
+def("sensor_line", function () {
+  this.appendDummyInput().appendField("line sensor (photo/IR) on pin").appendField(new Blockly.FieldDropdown(digitalOpts), "PIN").appendField("sees black line?");
+  reporter(this, COLORS.sensors, "Boolean");
+});
+def("sensor_line_raw", function () {
+  this.appendDummyInput().appendField("line sensor analog value on").appendField(new Blockly.FieldDropdown(analogOpts), "PIN");
+  reporter(this, COLORS.sensors);
+});
+def("sensor_temp", function () {
+  this.appendDummyInput().appendField("temperature °C (LM35) on").appendField(new Blockly.FieldDropdown(analogOpts), "PIN");
+  reporter(this, COLORS.sensors);
+});
+def("sensor_light", function () {
+  this.appendDummyInput().appendField("light level % (LDR) on").appendField(new Blockly.FieldDropdown(analogOpts), "PIN");
+  reporter(this, COLORS.sensors);
+});
+def("act_dc_motor", function () {
+  this.appendDummyInput().appendField("DC motor EN").appendField(new Blockly.FieldDropdown(pwmOpts), "EN")
+    .appendField("IN1").appendField(new Blockly.FieldDropdown(digitalOpts), "IN1")
+    .appendField("IN2").appendField(new Blockly.FieldDropdown(digitalOpts), "IN2")
+    .appendField("turn").appendField(new Blockly.FieldDropdown([["CW ↻", "CW"], ["CCW ↺", "CCW"]]), "DIR");
+  this.appendValueInput("SPEED").setCheck("Number").appendField("speed PWM");
+  stmt(this, COLORS.actuators);
+});
+def("act_dc_stop", function () {
+  this.appendDummyInput().appendField("stop DC motor IN1").appendField(new Blockly.FieldDropdown(digitalOpts), "IN1")
+    .appendField("IN2").appendField(new Blockly.FieldDropdown(digitalOpts), "IN2");
+  stmt(this, COLORS.actuators);
+});
+def("act_servo", function () {
+  this.appendValueInput("ANGLE").setCheck("Number").appendField("set servo on pin").appendField(new Blockly.FieldDropdown(digitalOpts), "PIN").appendField("to angle");
+  this.appendDummyInput().appendField("°");
+  stmt(this, COLORS.actuators);
+});
+def("act_led", function () {
+  this.appendValueInput("PCT").setCheck("Number").appendField("set LED on pin").appendField(new Blockly.FieldDropdown(pwmOpts), "PIN").appendField("brightness");
+  this.appendDummyInput().appendField("%");
+  stmt(this, COLORS.actuators);
 });
 def("serial_print", function () {
-  this.appendValueInput("VAL").appendField("tulis ke serial monitor");
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.serial);
-});
-def("console_print", function () {
-  this.appendValueInput("VAL").appendField("tulis ke konsol");
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.serial);
-});
-def("motion_move", function () {
-  this.appendValueInput("STEPS").setCheck("Number").appendField("gerak");
-  this.appendDummyInput().appendField("langkah");
-  this.setInputsInline(true);
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.motion);
-});
-def("motion_turn", function () {
-  this.appendValueInput("DEG").setCheck("Number")
-    .appendField("putar").appendField(new Blockly.FieldDropdown([["↻ kanan", "1"], ["↺ kiri", "-1"]]), "DIR");
-  this.appendDummyInput().appendField("derajat");
-  this.setInputsInline(true);
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.motion);
-});
-def("motion_goto", function () {
-  this.appendValueInput("X").setCheck("Number").appendField("pergi ke x:");
-  this.appendValueInput("Y").setCheck("Number").appendField("y:");
-  this.setInputsInline(true);
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.motion);
-});
-def("motion_x", function () {
-  this.appendDummyInput().appendField("posisi x");
-  this.setOutput(true, "Number");
-  this.setColour(COLORS.motion);
-});
-def("motion_y", function () {
-  this.appendDummyInput().appendField("posisi y");
-  this.setOutput(true, "Number");
-  this.setColour(COLORS.motion);
-});
-def("looks_sayfor", function () {
-  this.appendValueInput("TEXT").appendField("katakan");
-  this.appendValueInput("SECS").setCheck("Number").appendField("selama");
-  this.appendDummyInput().appendField("detik");
-  this.setInputsInline(true);
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.looks);
-});
-def("looks_say", function () {
-  this.appendValueInput("TEXT").appendField("katakan");
-  this.setPreviousStatement(true);
-  this.setNextStatement(true);
-  this.setColour(COLORS.looks);
+  this.appendValueInput("VAL").appendField("serial print");
+  stmt(this, COLORS.serial);
 });
 
 // ---------- toolboxes ----------
-const num = (n: number) => ({ type: "math_number", fields: { NUM: n } });
-const txt = (t: string) => ({ type: "text", fields: { TEXT: t } });
-const shadowNum = (n: number) => ({ shadow: num(n) });
+export const num = (n: number) => ({ shadow: { type: "math_number", fields: { NUM: n } } });
+export const txt = (t: string) => ({ shadow: { type: "text", fields: { TEXT: t } } });
 
-const controlCat = (forUpload: boolean) => ({
-  kind: "category", name: "Kontrol", colour: COLORS.control,
-  contents: [
-    { kind: "block", type: "ctrl_wait", inputs: { SECS: shadowNum(1) } },
-    { kind: "block", type: "controls_repeat_ext", inputs: { TIMES: shadowNum(10) } },
-    { kind: "block", type: "ctrl_forever" },
-    { kind: "block", type: "controls_if" },
-    { kind: "block", type: "controls_if", extraState: { hasElse: true } },
-    { kind: "block", type: "controls_whileUntil" },
-    ...(forUpload ? [] : []),
-  ],
-});
-const operatorsCat = {
-  kind: "category", name: "Operator", colour: COLORS.operators,
+export const controlBlocks = [
+  { kind: "block", type: "ctrl_wait", inputs: { SECS: num(1) } },
+  { kind: "block", type: "controls_repeat_ext", inputs: { TIMES: num(10) } },
+  { kind: "block", type: "ctrl_forever" },
+  { kind: "block", type: "ctrl_for", inputs: { FROM: num(1), TO: num(4), BY: num(1) } },
+  { kind: "block", type: "controls_if" },
+  { kind: "block", type: "controls_if", extraState: { hasElse: true } },
+  { kind: "block", type: "controls_whileUntil" },
+];
+export const operatorsCat = {
+  kind: "category", name: "Operators", colour: COLORS.operators,
   contents: [
     { kind: "block", type: "math_number" },
-    { kind: "block", type: "math_arithmetic", inputs: { A: shadowNum(1), B: shadowNum(1) } },
-    { kind: "block", type: "math_random_int", inputs: { FROM: shadowNum(1), TO: shadowNum(10) } },
-    { kind: "block", type: "math_modulo", inputs: { DIVIDEND: shadowNum(10), DIVISOR: shadowNum(3) } },
-    { kind: "block", type: "logic_compare", inputs: { A: shadowNum(0), B: shadowNum(50) } },
+    { kind: "block", type: "math_arithmetic", inputs: { A: num(1), B: num(1) } },
+    { kind: "block", type: "math_random_int", inputs: { FROM: num(1), TO: num(10) } },
+    { kind: "block", type: "math_modulo", inputs: { DIVIDEND: num(10), DIVISOR: num(3) } },
+    { kind: "block", type: "logic_compare", inputs: { A: num(0), B: num(50) } },
     { kind: "block", type: "logic_operation" },
     { kind: "block", type: "logic_negate" },
     { kind: "block", type: "logic_boolean" },
     { kind: "block", type: "text" },
   ],
 };
-const variablesCat = { kind: "category", name: "Variabel", colour: COLORS.variables, custom: "VARIABLE" };
+export const variablesCat = { kind: "category", name: "Variables", colour: COLORS.variables, custom: "VARIABLE" };
 
-export const TOOLBOX_LIVE = {
+export const TOOLBOX_ROBOT = {
   kind: "categoryToolbox",
   contents: [
-    { kind: "category", name: "Event", colour: COLORS.events, contents: [{ kind: "block", type: "event_whenflag" }] },
-    controlCat(false),
+    { kind: "category", name: "Events", colour: COLORS.events, contents: [{ kind: "block", type: "event_arduino_start" }, { kind: "block", type: "event_robot_key" }] },
+    { kind: "category", name: "Control", colour: COLORS.control, contents: controlBlocks },
     {
       kind: "category", name: "Arduino", colour: COLORS.arduino,
       contents: [
         { kind: "block", type: "io_digital_write" },
-        { kind: "block", type: "io_pwm_write", inputs: { VAL: shadowNum(128) } },
-        { kind: "block", type: "io_servo_write", inputs: { ANGLE: shadowNum(90) } },
+        { kind: "block", type: "io_pwm_write", inputs: { VAL: num(128) } },
         { kind: "block", type: "io_digital_read" },
         { kind: "block", type: "io_analog_read" },
-      ],
-    },
-    {
-      kind: "category", name: "Gerakan", colour: COLORS.motion,
-      contents: [
-        { kind: "block", type: "motion_move", inputs: { STEPS: shadowNum(10) } },
-        { kind: "block", type: "motion_turn", inputs: { DEG: shadowNum(15) } },
-        { kind: "block", type: "motion_goto", inputs: { X: shadowNum(0), Y: shadowNum(0) } },
-        { kind: "block", type: "motion_x" },
-        { kind: "block", type: "motion_y" },
-      ],
-    },
-    {
-      kind: "category", name: "Tampilan", colour: COLORS.looks,
-      contents: [
-        { kind: "block", type: "looks_sayfor", inputs: { TEXT: { shadow: txt("Halo!") }, SECS: shadowNum(2) } },
-        { kind: "block", type: "looks_say", inputs: { TEXT: { shadow: txt("Halo!") } } },
-        { kind: "block", type: "console_print", inputs: { VAL: { shadow: txt("Halo") } } },
-      ],
-    },
-    operatorsCat,
-    variablesCat,
-  ],
-};
-
-export const TOOLBOX_UPLOAD = {
-  kind: "categoryToolbox",
-  contents: [
-    { kind: "category", name: "Event", colour: COLORS.events, contents: [{ kind: "block", type: "event_arduino_start" }] },
-    controlCat(true),
-    {
-      kind: "category", name: "Arduino", colour: COLORS.arduino,
-      contents: [
-        { kind: "block", type: "io_digital_write" },
-        { kind: "block", type: "io_pwm_write", inputs: { VAL: shadowNum(128) } },
-        { kind: "block", type: "io_servo_write", inputs: { ANGLE: shadowNum(90) } },
-        { kind: "block", type: "io_digital_read" },
-        { kind: "block", type: "io_analog_read" },
-        { kind: "block", type: "io_tone", inputs: { FREQ: shadowNum(440), MS: shadowNum(500) } },
-        { kind: "block", type: "io_ultrasonic" },
+        { kind: "block", type: "io_tone", inputs: { FREQ: num(440), MS: num(500) } },
         { kind: "block", type: "io_millis" },
       ],
     },
     {
-      kind: "category", name: "Serial", colour: COLORS.serial,
-      contents: [{ kind: "block", type: "serial_print", inputs: { VAL: { shadow: txt("Halo") } } }],
+      kind: "category", name: "Sensors", colour: COLORS.sensors,
+      contents: [
+        { kind: "block", type: "sensor_ultrasonic" },
+        { kind: "block", type: "sensor_line" },
+        { kind: "block", type: "sensor_line_raw" },
+        { kind: "block", type: "sensor_temp" },
+        { kind: "block", type: "sensor_light" },
+        { kind: "block", type: "robot_key_pressed" },
+      ],
     },
+    {
+      kind: "category", name: "Actuators", colour: COLORS.actuators,
+      contents: [
+        { kind: "block", type: "act_dc_motor", inputs: { SPEED: num(200) } },
+        { kind: "block", type: "act_dc_stop" },
+        { kind: "block", type: "act_servo", inputs: { ANGLE: num(90) } },
+        { kind: "block", type: "act_led", inputs: { PCT: num(50) } },
+      ],
+    },
+    { kind: "category", name: "Serial", colour: COLORS.serial, contents: [{ kind: "block", type: "serial_print", inputs: { VAL: txt("Hello") } }] },
     operatorsCat,
     variablesCat,
   ],
 };
 
-// ---------- starter programs ----------
-const blinkBody = (hat: string, extra: object[] = []) => ({
+function chain(list: object[]): object {
+  const [first, ...rest] = list;
+  return rest.length ? { ...first, next: { block: chain(rest) } } : first;
+}
+
+export const STARTER_ROBOT = {
   blocks: {
     languageVersion: 0,
     blocks: [
       {
-        type: hat, x: 40, y: 40,
+        type: "event_arduino_start", x: 40, y: 40,
         next: {
           block: {
             type: "ctrl_forever",
             inputs: {
               DO: {
                 block: chain([
-                  ...extra,
                   { type: "io_digital_write", fields: { PIN: "13", VAL: "1" } },
-                  { type: "ctrl_wait", inputs: { SECS: shadowNum(1) } },
+                  { type: "ctrl_wait", inputs: { SECS: num(1) } },
                   { type: "io_digital_write", fields: { PIN: "13", VAL: "0" } },
-                  { type: "ctrl_wait", inputs: { SECS: shadowNum(1) } },
+                  { type: "ctrl_wait", inputs: { SECS: num(1) } },
                 ]),
               },
             },
@@ -304,52 +281,7 @@ const blinkBody = (hat: string, extra: object[] = []) => ({
       },
     ],
   },
-});
-
-function chain(list: object[]): object {
-  const [first, ...rest] = list;
-  return rest.length ? { ...first, next: { block: chain(rest) } } : first;
-}
-
-export const STARTER_LIVE = blinkBody("event_whenflag", [
-  { type: "looks_sayfor", inputs: { TEXT: { shadow: txt("LED menyala!") }, SECS: shadowNum(0.5) } },
-]);
-export const STARTER_UPLOAD = blinkBody("event_arduino_start");
-
-// ---------- Live (JavaScript) generator ----------
-const js = javascriptGenerator;
-js.INFINITE_LOOP_TRAP = "await __tick();\n";
-const jsVal = (b: Blockly.Block, n: string, d = "0") => js.valueToCode(b, n, JsOrder.NONE) || d;
-
-js.forBlock["event_whenflag"] = () => "";
-js.forBlock["event_arduino_start"] = () => "";
-js.forBlock["ctrl_wait"] = (b) => `await wait(${jsVal(b, "SECS")});\n`;
-js.forBlock["ctrl_forever"] = (b) => `while (true) {\nawait __tick();\n${js.statementToCode(b, "DO")}}\n`;
-js.forBlock["io_digital_write"] = (b) => `await digitalWrite(${b.getFieldValue("PIN")}, ${b.getFieldValue("VAL")});\n`;
-js.forBlock["io_pwm_write"] = (b) => `await analogWrite(${b.getFieldValue("PIN")}, ${jsVal(b, "VAL")});\n`;
-js.forBlock["io_servo_write"] = (b) => `await servoWrite(${b.getFieldValue("PIN")}, ${jsVal(b, "ANGLE")});\n`;
-js.forBlock["io_digital_read"] = (b) => [`(await digitalRead(${b.getFieldValue("PIN")}))`, JsOrder.ATOMIC];
-js.forBlock["io_analog_read"] = (b) => [`(await analogRead(${b.getFieldValue("PIN")}))`, JsOrder.ATOMIC];
-js.forBlock["console_print"] = (b) => `print(${jsVal(b, "VAL", "''")});\n`;
-js.forBlock["serial_print"] = js.forBlock["console_print"];
-js.forBlock["motion_move"] = (b) => `await move(${jsVal(b, "STEPS")});\n`;
-js.forBlock["motion_turn"] = (b) => `await turn(${b.getFieldValue("DIR")} * (${jsVal(b, "DEG")}));\n`;
-js.forBlock["motion_goto"] = (b) => `await goTo(${jsVal(b, "X")}, ${jsVal(b, "Y")});\n`;
-js.forBlock["motion_x"] = () => ["spriteX()", JsOrder.FUNCTION_CALL];
-js.forBlock["motion_y"] = () => ["spriteY()", JsOrder.FUNCTION_CALL];
-js.forBlock["looks_sayfor"] = (b) => `await say(${jsVal(b, "TEXT", "''")}, ${jsVal(b, "SECS")});\n`;
-js.forBlock["looks_say"] = (b) => `await say(${jsVal(b, "TEXT", "''")});\n`;
-
-const HATS_LIVE = ["event_whenflag"];
-
-export function toLiveJs(ws: Blockly.Workspace): string {
-  js.init(ws);
-  const scripts = ws
-    .getTopBlocks(true)
-    .filter((b) => HATS_LIVE.includes(b.type))
-    .map((h) => `(async () => {\n${js.blockToCode(h) as string}})()`);
-  return js.finish(`await Promise.all([\n${scripts.join(",\n")}\n]);\n`);
-}
+};
 
 // ---------- Arduino (C++) generator ----------
 const O = { ATOMIC: 0, UNARY: 2, MULT: 5, ADD: 6, REL: 8, EQ: 9, AND: 13, OR: 14, NONE: 99 };
@@ -358,10 +290,11 @@ class ArduinoGenerator extends Blockly.CodeGenerator {
   includes = new Set<string>();
   globals = new Map<string, string>();
   setups = new Map<string, string>();
+  usesKeys = false;
 
   constructor() {
     super("Arduino");
-    this.addReservedWords("setup,loop,int,float,double,long,void,if,else,while,for,return,true,false,HIGH,LOW,Serial,delay");
+    this.addReservedWords("setup,loop,int,float,double,long,void,if,else,while,for,return,true,false,HIGH,LOW,Serial,delay,__key");
   }
 
   init(ws: Blockly.Workspace) {
@@ -369,6 +302,7 @@ class ArduinoGenerator extends Blockly.CodeGenerator {
     this.includes = new Set();
     this.globals = new Map();
     this.setups = new Map();
+    this.usesKeys = false;
     if (!this.nameDB_) this.nameDB_ = new Blockly.Names(this.RESERVED_WORDS_);
     else this.nameDB_.reset();
     this.nameDB_.setVariableMap(ws.getVariableMap());
@@ -393,7 +327,6 @@ export const arduino = new ArduinoGenerator();
 const ar = arduino;
 const arVal = (b: Blockly.Block, n: string, order = O.NONE, d = "0") => ar.valueToCode(b, n, order) || d;
 const indent = (s: string) => s.replace(/^(?=.)/gm, "  ");
-
 const servo = (pin: string) => {
   ar.includes.add("#include <Servo.h>");
   ar.globals.set("servo_" + pin, `Servo servo_${pin};`);
@@ -401,15 +334,26 @@ const servo = (pin: string) => {
   return `servo_${pin}`;
 };
 const serialBegin = () => ar.setups.set("serial", "Serial.begin(9600);");
+const out = (p: string) => ar.setups.set("pin_out_" + p, `pinMode(${p}, OUTPUT);`);
+const useKeys = () => {
+  ar.usesKeys = true;
+  serialBegin();
+  ar.globals.set("key", "char __key = 0;");
+};
 
 ar.forBlock["event_arduino_start"] = () => "";
-ar.forBlock["event_whenflag"] = () => "";
+ar.forBlock["event_robot_key"] = () => "";
 ar.forBlock["ctrl_wait"] = (b) => {
   const s = arVal(b, "SECS");
   const n = Number(s);
   return Number.isFinite(n) ? `delay(${Math.round(n * 1000)});\n` : `delay((unsigned long)((${s}) * 1000));\n`;
 };
 ar.forBlock["ctrl_forever"] = (b) => `while (true) {\n${ar.statementToCode(b, "DO")}}\n`;
+ar.forBlock["ctrl_for"] = (b) => {
+  const v = ar.getVariableName(b.getFieldValue("VAR"));
+  const by = arVal(b, "BY", O.NONE, "1");
+  return `for (${v} = ${arVal(b, "FROM")}; (${by}) >= 0 ? ${v} <= ${arVal(b, "TO")} : ${v} >= ${arVal(b, "TO")}; ${v} += ${by}) {\n${ar.statementToCode(b, "DO")}}\n`;
+};
 ar.forBlock["controls_repeat_ext"] = (b) => {
   const i = ar.nameDB_!.getDistinctName("i", Blockly.Names.NameType.VARIABLE);
   return `for (int ${i} = 0; ${i} < (int)(${arVal(b, "TIMES")}); ${i}++) {\n${ar.statementToCode(b, "DO")}}\n`;
@@ -458,15 +402,14 @@ ar.forBlock["variables_set"] = (b) => `${ar.getVariableName(b.getFieldValue("VAR
 ar.forBlock["math_change"] = (b) => `${ar.getVariableName(b.getFieldValue("VAR"))} += ${arVal(b, "DELTA")};\n`;
 ar.forBlock["io_digital_write"] = (b) => {
   const p = b.getFieldValue("PIN");
-  ar.setups.set("pin_out_" + p, `pinMode(${p}, OUTPUT);`);
+  out(p);
   return `digitalWrite(${p}, ${b.getFieldValue("VAL") === "1" ? "HIGH" : "LOW"});\n`;
 };
 ar.forBlock["io_pwm_write"] = (b) => {
   const p = b.getFieldValue("PIN");
-  ar.setups.set("pin_out_" + p, `pinMode(${p}, OUTPUT);`);
+  out(p);
   return `analogWrite(${p}, constrain((int)(${arVal(b, "VAL")}), 0, 255));\n`;
 };
-ar.forBlock["io_servo_write"] = (b) => `${servo(b.getFieldValue("PIN"))}.write(constrain((int)(${arVal(b, "ANGLE")}), 0, 180));\n`;
 ar.forBlock["io_digital_read"] = (b) => {
   const p = b.getFieldValue("PIN");
   ar.setups.set("pin_in_" + p, `pinMode(${p}, INPUT);`);
@@ -475,31 +418,55 @@ ar.forBlock["io_digital_read"] = (b) => {
 ar.forBlock["io_analog_read"] = (b) => [`analogRead(A${b.getFieldValue("PIN")})`, O.ATOMIC];
 ar.forBlock["io_tone"] = (b) =>
   `tone(${b.getFieldValue("PIN")}, (unsigned int)(${arVal(b, "FREQ")}), (unsigned long)(${arVal(b, "MS")}));\ndelay((unsigned long)(${arVal(b, "MS")}));\n`;
-ar.forBlock["io_ultrasonic"] = (b) => {
+ar.forBlock["io_millis"] = () => ["millis()", O.ATOMIC];
+ar.forBlock["sensor_ultrasonic"] = (b) => {
   ar.globals.set(
     "fn_ultra",
     "double readUltrasonic(int trig, int echo) {\n  pinMode(trig, OUTPUT);\n  pinMode(echo, INPUT);\n  digitalWrite(trig, LOW);\n  delayMicroseconds(2);\n  digitalWrite(trig, HIGH);\n  delayMicroseconds(10);\n  digitalWrite(trig, LOW);\n  return pulseIn(echo, HIGH, 30000) * 0.0343 / 2.0;\n}",
   );
   return [`readUltrasonic(${b.getFieldValue("TRIG")}, ${b.getFieldValue("ECHO")})`, O.ATOMIC];
 };
-ar.forBlock["io_millis"] = () => ["millis()", O.ATOMIC];
+ar.forBlock["sensor_line"] = (b) => {
+  const p = b.getFieldValue("PIN");
+  ar.setups.set("pin_in_" + p, `pinMode(${p}, INPUT);`);
+  return [`(digitalRead(${p}) == HIGH)`, O.ATOMIC];
+};
+ar.forBlock["sensor_line_raw"] = (b) => [`analogRead(A${b.getFieldValue("PIN")})`, O.ATOMIC];
+ar.forBlock["sensor_temp"] = (b) => [`(analogRead(A${b.getFieldValue("PIN")}) * 500.0 / 1023.0)`, O.ATOMIC];
+ar.forBlock["sensor_light"] = (b) => [`map(analogRead(A${b.getFieldValue("PIN")}), 0, 1023, 0, 100)`, O.ATOMIC];
+ar.forBlock["act_dc_motor"] = (b) => {
+  const [en, a, c] = [b.getFieldValue("EN"), b.getFieldValue("IN1"), b.getFieldValue("IN2")];
+  [en, a, c].forEach(out);
+  const cw = b.getFieldValue("DIR") === "CW";
+  return `digitalWrite(${a}, ${cw ? "HIGH" : "LOW"});\ndigitalWrite(${c}, ${cw ? "LOW" : "HIGH"});\nanalogWrite(${en}, constrain((int)(${arVal(b, "SPEED")}), 0, 255));\n`;
+};
+ar.forBlock["act_dc_stop"] = (b) => {
+  const [a, c] = [b.getFieldValue("IN1"), b.getFieldValue("IN2")];
+  [a, c].forEach(out);
+  return `digitalWrite(${a}, LOW);\ndigitalWrite(${c}, LOW);\n`;
+};
+ar.forBlock["act_servo"] = (b) => `${servo(b.getFieldValue("PIN"))}.write(constrain((int)(${arVal(b, "ANGLE")}), 0, 180));\n`;
+ar.forBlock["act_led"] = (b) => {
+  const p = b.getFieldValue("PIN");
+  out(p);
+  return `analogWrite(${p}, map(constrain((int)(${arVal(b, "PCT")}), 0, 100), 0, 100, 0, 255));\n`;
+};
+ar.forBlock["robot_key_pressed"] = (b) => {
+  useKeys();
+  return [`(__key == '${KEY_CHAR[b.getFieldValue("KEY")]}')`, O.ATOMIC];
+};
 ar.forBlock["serial_print"] = (b) => {
   serialBegin();
   return `Serial.println(${arVal(b, "VAL", O.NONE, '""')});\n`;
 };
-ar.forBlock["console_print"] = ar.forBlock["serial_print"];
-for (const t of ["motion_move", "motion_turn", "motion_goto", "looks_sayfor", "looks_say"]) {
-  ar.forBlock[t] = () => "// (blok panggung hanya untuk Mode Live)\n";
-}
-ar.forBlock["motion_x"] = () => ["0", O.ATOMIC];
-ar.forBlock["motion_y"] = () => ["0", O.ATOMIC];
 
 export function toArduino(ws: Blockly.Workspace): string {
   ar.init(ws);
-  const hat = ws.getTopBlocks(true).find((b) => b.type === "event_arduino_start");
+  const tops = ws.getTopBlocks(true);
+  const start = tops.find((b) => b.type === "event_arduino_start");
   let setupBody = "";
   let loopBody = "";
-  let blk = hat?.getNextBlock() ?? null;
+  let blk = start?.getNextBlock() ?? null;
   while (blk) {
     if (blk.type === "ctrl_forever") {
       loopBody = ar.statementToCode(blk, "DO");
@@ -508,27 +475,22 @@ export function toArduino(ws: Blockly.Workspace): string {
     setupBody += ar.blockToCode(blk, true) as string;
     blk = blk.getNextBlock();
   }
-  const parts: string[] = ["// Dibuat dengan RoboEdu Kids Coding Studio"];
+  const keyHandlers = tops.filter((b) => b.type === "event_robot_key");
+  const handlers: string[] = [];
+  let dispatch = "";
+  for (const k of keyHandlers) {
+    useKeys();
+    const ch = KEY_CHAR[k.getFieldValue("KEY")];
+    handlers.push(`void onKey_${ch}() {\n${ar.statementToCode(k, "DO")}}`);
+    dispatch += `  if (__key == '${ch}') onKey_${ch}();\n`;
+  }
+  const keyRead = ar.usesKeys ? `  __key = Serial.available() ? Serial.read() : 0;\n${dispatch}` : "";
+  const parts: string[] = ["// Made with RoboEdu Kids Coding Studio"];
   if (ar.includes.size) parts.push([...ar.includes].join("\n"));
   if (ar.globals.size) parts.push([...ar.globals.values()].join("\n"));
+  if (handlers.length) parts.push(handlers.join("\n\n"));
   const setupLines = [...ar.setups.values()].map((l) => "  " + l).join("\n");
   parts.push(`void setup() {\n${setupLines}${setupLines ? "\n" : ""}${indent(setupBody.replace(/^ {2}/gm, ""))}}`);
-  parts.push(`void loop() {\n${loopBody}}`);
+  parts.push(`void loop() {\n${keyRead}${loopBody}}`);
   return parts.join("\n\n") + "\n";
 }
-
-export const LIVE_TEXT_TEMPLATE = `// Mode Live — JavaScript. Fungsi tersedia:
-// digitalWrite(pin, 1/0), analogWrite(pin, 0-255), servoWrite(pin, sudut)
-// await digitalRead(pin), await analogRead(channel), await wait(detik)
-// move(langkah), turn(derajat), goTo(x, y), say(teks, detik), print(teks)
-// Gunakan "await" sebelum setiap perintah, dan selalu ada await di dalam loop.
-
-while (true) {
-  await __tick();
-  await digitalWrite(13, 1);
-  await say("Nyala!", 0.5);
-  await wait(0.5);
-  await digitalWrite(13, 0);
-  await wait(1);
-}
-`;

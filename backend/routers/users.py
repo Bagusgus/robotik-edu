@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from lib.auth import IN_ENV, RANK, ROLES, current_member, effective_role, require_role
 from lib.db import db
-from models.schemas import AdminStats, Me, ProfileIn, RoleIn, Transaction, UserRow, UsersPage
+from models.schemas import AdminStats, Me, ProfileIn, RoleIn, TeacherApplication, Transaction, UserRow, UsersPage
 
 router = APIRouter()
 
@@ -14,16 +14,20 @@ def require_real_admin(member: dict = Depends(current_member)) -> dict:
 
 
 async def _hardware(member: dict) -> bool:
+    """Robot mode: Teacher/Admin, or a Student who owns a product whose facility includes Robot (or a private class)."""
     if member["role"] in ("guru", "admin") or member.get("real_role") == "admin":
         return True
-    return await db.purchases.find_one({"user_id": member["user_id"]}) is not None
+    owned = await db.purchases.distinct("product_id", {"user_id": member["user_id"]})
+    if not owned:
+        return False
+    return await db.products.find_one({"id": {"$in": owned}, "$or": [{"facility": {"$in": ["robot", "class"]}}, {"type": "class"}]}) is not None
 
 
 @router.get("/me", response_model=Me)
 async def me(member: dict = Depends(current_member)):
     return Me(user_id=member["user_id"], email=member.get("email", ""), name=member.get("name", ""), role=member["role"],
               real_role=member.get("real_role", member["role"]), age=member.get("age"), region=member.get("region", ""),
-              teacher_request=member.get("teacher_request", ""), can_use_hardware=await _hardware(member))
+              teacher_request=member.get("teacher_request", ""), can_use_hardware=(hw := await _hardware(member)), can_use_robot=hw)
 
 
 @router.put("/me/profile", response_model=Me)
@@ -33,10 +37,12 @@ async def update_profile(body: ProfileIn, member: dict = Depends(current_member)
 
 
 @router.post("/me/teacher-request", response_model=Me)
-async def teacher_request(member: dict = Depends(current_member)):
-    if member.get("real_role") == "siswa" and not member.get("teacher_request"):
-        await db.users.update_one({"user_id": member["user_id"]}, {"$set": {"teacher_request": "pending"}})
-        member = {**member, "teacher_request": "pending"}
+async def teacher_request(body: TeacherApplication, member: dict = Depends(current_member)):
+    if member.get("real_role") != "siswa":
+        raise HTTPException(status_code=400, detail="Akun ini sudah Teacher/Admin")
+    patch = {"teacher_request": "pending", "teacher_application": body.model_dump()}
+    await db.users.update_one({"user_id": member["user_id"]}, {"$set": patch})
+    member = {**member, **patch}
     return await me(member)
 
 

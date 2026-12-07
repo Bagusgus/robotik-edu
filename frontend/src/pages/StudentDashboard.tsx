@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { buttonVariants } from "@/components/ui/button";
 import ContentViewer from "@/components/ContentViewer";
 import { useMe } from "@/hooks/useMe";
+import { SavedPrograms } from "@/components/StudioSections";
 import { apiGet } from "@/lib/api";
 import type { ProductFull } from "@/lib/types";
 import { AGE_LABEL, AGE_STYLE, TYPE_LABEL, ROLE_LABEL } from "@/lib/format";
@@ -94,12 +95,14 @@ export default function StudentDashboard() {
         </div>
       )}
 
+      {me && <div className="mt-8"><SavedPrograms /></div>}
+
       <Dialog open={!!open} onOpenChange={(v) => !v && setOpen(null)}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl" data-testid="learning-viewer-dialog">
           <DialogHeader>
             <DialogTitle>{open?.title}</DialogTitle>
           </DialogHeader>
-          {open && <ContentViewer type={open.type} url={open.content_url} title={open.title} />}
+          {open && <ContentViewer type={open.type} url={open.content_url} title={open.title} html={open.body_html} />}
         </DialogContent>
       </Dialog>
     </div>

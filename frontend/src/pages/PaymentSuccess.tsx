@@ -37,11 +37,11 @@ export default function PaymentSuccess() {
         <>
           <CheckCircle2 className="mx-auto h-16 w-16 text-emerald-500" />
           <h1 className="mt-4 text-3xl font-extrabold" data-testid="payment-status-title">Pembayaran berhasil!</h1>
-          <p className="mt-2 text-slate-600">Materi sudah aktif di Ruang Belajar Anda. Selamat belajar!</p>
-          <div className="mt-6 flex justify-center gap-3">
+          <p className="mt-2 text-slate-600">{data.kind === "event" ? "Pendaftaran event Anda sudah lunas. Sampai jumpa di event!" : "Materi sudah aktif di Ruang Belajar Anda. Selamat belajar!"}</p>
+          {data.kind !== "event" && <div className="mt-6 flex justify-center gap-3">
             <Link to="/belajar" className={cn(buttonVariants(), "rounded-full")} data-testid="payment-go-learning">Ke Ruang Belajar</Link>
             <Link to={`/produk/${data.product_id}`} className={cn(buttonVariants({ variant: "outline" }), "rounded-full")}>Buka materi</Link>
-          </div>
+          </div>}
         </>
       ) : failed || !sid ? (
         <>

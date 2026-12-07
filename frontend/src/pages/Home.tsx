@@ -1,3 +1,4 @@
+import { EventsStrip } from "@/pages/Events";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
@@ -98,6 +99,8 @@ export default function Home() {
       </section>
 
       {/* AGE TRACKS */}
+      <EventsStrip />
+
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
         <p className="text-xs font-semibold uppercase tracking-[0.15em] text-orange-600">Jalur Belajar</p>
         <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl lg:text-4xl">Sesuai usia, sesuai kemampuan</h2>

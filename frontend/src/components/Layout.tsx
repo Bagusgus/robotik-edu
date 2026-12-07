@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { Show, UserButton } from "@clerk/react";
-import { Menu, ShoppingCart, UserRound } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiPatch } from "@/lib/api";
-import type { Me } from "@/lib/types";
+import { Bell, Menu, ShoppingCart, UserRound } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiGet, apiPatch } from "@/lib/api";
+import type { Me, Unread } from "@/lib/types";
 import { Toaster } from "@/components/ui/sonner";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { buttonVariants } from "@/components/ui/button";
@@ -61,6 +61,17 @@ function ViewAs() {
   );
 }
 
+function InboxBell() {
+  const { me } = useMe();
+  const { data } = useQuery({ queryKey: ["unread"], queryFn: () => apiGet<Unread>("/inbox/unread"), enabled: !!me, refetchInterval: 15000 });
+  return (
+    <Link to="/pesan" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative")} data-testid="header-inbox-link" aria-label="Pesan">
+      <Bell className="h-5 w-5" />
+      {!!data?.count && <span className="absolute -right-0.5 -top-0.5 rounded-full bg-orange-500 px-1.5 text-[10px] font-bold text-white" data-testid="header-inbox-unread">{data.count}</span>}
+    </Link>
+  );
+}
+
 function AuthControls() {
   const { me } = useMe();
   return (
@@ -84,6 +95,7 @@ function AuthControls() {
             <ShoppingCart className="h-5 w-5" />
           </Link>
         )}
+        <InboxBell />
         <Link to="/profil" className={buttonVariants({ variant: "ghost", size: "icon" })} data-testid="header-profile-link" aria-label="Profil">
           <UserRound className="h-5 w-5" />
         </Link>

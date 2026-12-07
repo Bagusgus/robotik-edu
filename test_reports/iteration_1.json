@@ -1,0 +1,23 @@
+{
+  "iteration": 1,
+  "mode": "retest",
+  "summary": "Re-tested the fix for the /pesan phone-number blocking crash. Reused the existing named browser check messages-phone-blocking. First rerun hit a stale test-script selector ambiguity (strict-mode violation: the unique message text matched both the sidebar preview and the thread bubble) left over from residue of earlier check runs in the thread - not an app bug. Scoped the assertion to the thread container and reran: passed cleanly with no crash, no pageerror, correct 400 error toast for phone numbers, and correct 201 success + rendering for normal text.",
+  "passed": 1,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Messages with phone blocking (previously crashed with 'destroy is not a function')",
+      "name": "messages-phone-blocking",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "As student (siswa.test+clerk_test@example.com), opened /pesan, selected Admin contact. Sent 'Hubungi saya di 0812 3456 7890 ya' -> POST /api/inbox/* returned 400, UI showed toast 'Pesan ditolak: dilarang membagikan nomor telepon / WhatsApp...', no crash, page stayed interactive. Sent unique normal text -> POST returned 201, message rendered in thread. No pageerror / 'destroy is not a function' observed in console. Screenshots: phone-blocked-toast.png, normal-text-sent.png. Initial rerun flaked on a test-script selector ambiguity only (fixed by scoping to inbox-thread); app behavior was already correct on that run per screenshot evidence."
+    }
+  ],
+  "notes": [
+    "Only one criterion was provided in the briefing for this retest cycle; no backend test file was needed since this is a UI-flow regression check (API status codes were asserted inline via page.waitForResponse as part of the browser check).",
+    "First rerun attempt failed due to a pre-existing test artifact issue (ambiguous getByText matching both sidebar preview text and thread bubble from accumulated tscheck-prefixed residue messages in the same thread) - classified as a test-script bug, fixed in the check itself, not an application bug. Confirmed via screenshot that the app behavior (toast + send) was correct even during the failed run."
+  ]
+}

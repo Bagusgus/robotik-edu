@@ -15,7 +15,7 @@ load_dotenv(ROOT_DIR / '.env')
 from lib.db import client, ensure_indexes
 from lib.auth import move_retired_roles
 from clerk_auth import clerk_router
-from routers import products, users, payments, coding, classes
+from routers import products, users, payments, coding, classes, messages, uploads, events
 from lib import arduino
 
 
@@ -23,8 +23,10 @@ from lib import arduino
 async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
     app.state.arduino_task = asyncio.create_task(arduino.ensure_toolchain())  # first-boot download in background
+    app.state.class_task = asyncio.create_task(classes.auto_end_loop())  # ends meetings when their duration is reached
     await move_retired_roles()
     yield
+    app.state.class_task.cancel()
     app.state.arduino_task.cancel()
     app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
@@ -47,6 +49,9 @@ api_router.include_router(users.router)
 api_router.include_router(classes.router)
 api_router.include_router(payments.router)
 api_router.include_router(coding.router)
+api_router.include_router(messages.router)
+api_router.include_router(uploads.router)
+api_router.include_router(events.router)
 
 app.include_router(clerk_router)  # /api/clerk/config and /api/__clerk/*
 

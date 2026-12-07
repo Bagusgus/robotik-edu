@@ -7,7 +7,12 @@ function youtubeEmbed(url: string): string | null {
   return m ? `https://www.youtube.com/embed/${m[1]}` : null;
 }
 
-export default function ContentViewer({ type, url, title }: { type: ProductType; url: string; title: string }) {
+export function Article({ html }: { html: string }) {
+  return <article className="article-body rounded-3xl border-2 border-slate-200 bg-white px-6 py-8 sm:px-10" data-testid="content-viewer-article" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+export default function ContentViewer({ type, url, title, html = "" }: { type: ProductType; url: string; title: string; html?: string }) {
+  if (type === "ebook" && html) return <Article html={html} />;
   if (type === "video") {
     const yt = youtubeEmbed(url);
     return (

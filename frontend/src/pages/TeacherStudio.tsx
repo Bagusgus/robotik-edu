@@ -4,6 +4,7 @@ import ClassList from "@/components/ClassList";
 import AdminClassStats from "@/components/AdminClassStats";
 import ProductManager from "@/components/ProductManager";
 import { useMe } from "@/hooks/useMe";
+import { SavedPrograms, StudentProgressList } from "@/components/StudioSections";
 import { apiGet } from "@/lib/api";
 import type { Classroom } from "@/lib/types";
 
@@ -34,7 +35,9 @@ export default function TeacherStudio() {
           <ClassList classes={upcoming} viewer="teacher" empty="Belum ada jadwal. Kelas muncul saat Student membeli/ikut kelas privat Anda." />
         </section>
       )}
+      <StudentProgressList />
       <ProductManager heading={isAdmin ? "Semua Materi" : "Materi Saya"} />
+      {!isAdmin && <SavedPrograms />}
     </div>
   );
 }

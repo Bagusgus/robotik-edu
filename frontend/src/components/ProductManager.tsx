@@ -1,11 +1,10 @@
-import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import ProductFormDialog from "@/components/ProductFormDialog";
+import { useNavigate } from "react-router-dom";
 import { apiDelete, apiGet, errorMessage } from "@/lib/api";
 import type { ProductFull } from "@/lib/types";
 import { AGE_LABEL, TYPE_LABEL, rupiah } from "@/lib/format";
@@ -17,8 +16,7 @@ export function useMyProducts() {
 export default function ProductManager({ heading }: { heading: string }) {
   const { data, isLoading, isError } = useMyProducts();
   const qc = useQueryClient();
-  const [editing, setEditing] = useState<ProductFull | null>(null);
-  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
 
   const remove = useMutation({
     mutationFn: (id: string) => apiDelete<void>(`/products/${id}`),
@@ -30,17 +28,14 @@ export default function ProductManager({ heading }: { heading: string }) {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  const openForm = (p: ProductFull | null) => {
-    setEditing(p);
-    setOpen(true);
-  };
+  const openForm = (p: ProductFull | null) => navigate(p ? `/guru/tulis/${p.id}` : "/guru/tulis");
 
   return (
     <section className="rounded-3xl border-2 border-slate-200 bg-white p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-slate-900">{heading}</h2>
         <Button onClick={() => openForm(null)} className="rounded-full bg-orange-500 hover:bg-orange-600" data-testid="product-add-button">
-          <Plus className="mr-1 h-4 w-4" /> Tambah Materi
+          <Plus className="mr-1 h-4 w-4" /> Tulis Materi Baru
         </Button>
       </div>
       {isLoading ? (
@@ -105,7 +100,6 @@ export default function ProductManager({ heading }: { heading: string }) {
           </TableBody>
         </Table>
       )}
-      {open && <ProductFormDialog key={editing?.id ?? "new"} open={open} onOpenChange={setOpen} initial={editing} />}
     </section>
   );
 }

@@ -16,6 +16,9 @@ import PaymentSuccess from "@/pages/PaymentSuccess";
 import CodingStudio from "@/pages/CodingStudio";
 import Classes from "@/pages/Classes";
 import ClassRoom from "@/pages/ClassRoom";
+import ArticleEditor from "@/pages/ArticleEditor";
+import Inbox from "@/pages/Inbox";
+import EventPage from "@/pages/Events";
 
 function NotFound() {
   return (
@@ -41,6 +44,10 @@ export default function App() {
           <Route path="/kelas" element={<RequireRole roles={["siswa", "guru", "admin"]}><Classes /></RequireRole>} />
           <Route path="/kelas/:id" element={<RequireRole roles={["siswa", "guru", "admin"]}><ClassRoom /></RequireRole>} />
           <Route path="/guru" element={<RequireRole roles={["guru", "admin"]}><TeacherStudio /></RequireRole>} />
+          <Route path="/guru/tulis" element={<RequireRole roles={["guru", "admin"]}><ArticleEditor /></RequireRole>} />
+          <Route path="/guru/tulis/:id" element={<RequireRole roles={["guru", "admin"]}><ArticleEditor /></RequireRole>} />
+          <Route path="/pesan" element={<RequireRole roles={["siswa", "guru", "admin"]}><Inbox /></RequireRole>} />
+          <Route path="/event/:id" element={<EventPage />} />
           <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
           <Route path="/coding" element={<CodingStudio />} />
           <Route path="/keranjang" element={<RequireRole roles={["siswa", "guru", "admin"]}><Cart /></RequireRole>} />

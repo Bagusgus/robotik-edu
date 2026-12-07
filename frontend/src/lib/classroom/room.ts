@@ -43,104 +43,162 @@ export class ClassSocket {
   }
 }
 
-const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+const ICE: RTCIceServer[] = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp"], username: "openrelayproject", credential: "openrelayproject" },
+];
+export type Slot = "audio" | "cam" | "screen";
+const SLOTS: Slot[] = ["audio", "cam", "screen"];
+export interface RemoteState { mic: boolean; cam: boolean; screen: boolean }
+interface Peer { pc: RTCPeerConnection; streams: Partial<Record<Slot, MediaStream>>; audio?: HTMLAudioElement; state: string; remote: RemoteState }
 
-export class VoiceMesh {
-  pcs = new Map<string, RTCPeerConnection>();
-  states = new Map<string, string>();
-  local: MediaStream | null = null;
-  muted = false;
+/** Meet-style mesh: every pair has 3 fixed transceivers (mic, camera, screen); toggling only swaps tracks,
+ *  so no renegotiation/glare after the first offer. STUN + public TURN fallback for strict networks. */
+export class MediaMesh {
+  peers = new Map<string, Peer>();
+  tracks: Record<Slot, MediaStreamTrack | null> = { audio: null, cam: null, screen: null };
   active = false;
-  private audios = new Map<string, HTMLAudioElement>();
+  needsUnlock = false;
   private send: (m: RoomMsg) => void;
   private onChange: () => void;
-
   constructor(send: (m: RoomMsg) => void, onChange: () => void) {
     this.send = send;
     this.onChange = onChange;
   }
+  get micOn() { return !!this.tracks.audio?.enabled; }
+  get camOn() { return !!this.tracks.cam; }
+  get screenOn() { return !!this.tracks.screen; }
+  local(slot: Slot) { const t = this.tracks[slot]; return t ? new MediaStream([t]) : null; }
 
   async start(withMic: boolean) {
     if (withMic) {
-      this.local = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      this.tracks.audio = s.getAudioTracks()[0];
     }
     this.active = true;
     this.send({ type: "voice_hello" });
+    this.announce();
     this.onChange();
   }
-
-  private make(peer: string) {
-    this.pcs.get(peer)?.close();
+  private announce() {
+    this.send({ type: "media_state", state: { mic: this.micOn, cam: this.camOn, screen: this.screenOn } });
+  }
+  private apply(pc: RTCPeerConnection) {
+    pc.getTransceivers().forEach((t, i) => {
+      const slot = SLOTS[i];
+      if (!slot) return;
+      try { t.direction = "sendrecv"; } catch { /* closed */ }
+      void t.sender.replaceTrack(this.tracks[slot]).catch(() => undefined);
+    });
+  }
+  private make(peer: string, initiator: boolean) {
+    this.peers.get(peer)?.pc.close();
     const pc = new RTCPeerConnection({ iceServers: ICE });
-    if (this.local) this.local.getTracks().forEach((t) => pc.addTrack(t, this.local!));
-    else pc.addTransceiver("audio", { direction: "recvonly" });
-    pc.onicecandidate = (e) => {
-      if (e.candidate) this.send({ type: "signal", to: peer, data: { candidate: e.candidate.toJSON() } });
-    };
+    const p: Peer = { pc, streams: {}, state: "new", remote: this.peers.get(peer)?.remote ?? { mic: false, cam: false, screen: false } };
+    if (initiator) {
+      pc.addTransceiver("audio", { direction: "sendrecv" });
+      pc.addTransceiver("video", { direction: "sendrecv" });
+      pc.addTransceiver("video", { direction: "sendrecv" });
+      this.apply(pc);
+    }
+    pc.onicecandidate = (e) => e.candidate && this.send({ type: "signal", to: peer, data: { candidate: e.candidate.toJSON() } });
     pc.ontrack = (e) => {
-      let a = this.audios.get(peer);
-      if (!a) {
-        a = new Audio();
-        a.autoplay = true;
-        this.audios.set(peer, a);
+      const slot = SLOTS[pc.getTransceivers().indexOf(e.transceiver)];
+      if (!slot) return;
+      p.streams[slot] = new MediaStream([e.track]);
+      if (slot === "audio") {
+        p.audio ??= new Audio();
+        p.audio.autoplay = true;
+        p.audio.srcObject = p.streams.audio ?? null;
+        void p.audio.play().catch(() => { this.needsUnlock = true; this.onChange(); });
       }
-      a.srcObject = e.streams[0] ?? new MediaStream([e.track]);
-      void a.play().catch(() => undefined);
-    };
-    pc.onconnectionstatechange = () => {
-      this.states.set(peer, pc.connectionState);
       this.onChange();
     };
-    this.pcs.set(peer, pc);
-    return pc;
+    pc.onconnectionstatechange = () => {
+      p.state = pc.connectionState;
+      if (pc.connectionState === "failed") pc.restartIce();
+      this.onChange();
+    };
+    this.peers.set(peer, p);
+    return p;
   }
-
-  /** Someone joined voice: existing members place the call (one initiator per pair). */
   async onHello(peer: string) {
     if (!this.active) return;
-    const pc = this.make(peer);
+    const { pc } = this.make(peer, true);
     await pc.setLocalDescription(await pc.createOffer());
     this.send({ type: "signal", to: peer, data: { sdp: pc.localDescription?.toJSON() } });
+    this.announce();
   }
-
-  async onSignal(peer: string, data: { sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }) {
+  async onSignal(peer: string, myId: string, data: { sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }) {
     if (!this.active) return;
-    if (data.sdp) {
-      const pc = data.sdp.type === "offer" ? this.make(peer) : this.pcs.get(peer);
-      if (!pc) return;
+    if (data.sdp?.type === "offer") {
+      const cur = this.peers.get(peer);
+      if (cur && cur.pc.signalingState === "have-local-offer" && myId < peer) return; // impolite side keeps its own offer
+      const { pc } = this.make(peer, false);
       await pc.setRemoteDescription(data.sdp);
-      if (data.sdp.type === "offer") {
-        await pc.setLocalDescription(await pc.createAnswer());
-        this.send({ type: "signal", to: peer, data: { sdp: pc.localDescription?.toJSON() } });
-      }
+      this.apply(pc);
+      await pc.setLocalDescription(await pc.createAnswer());
+      this.send({ type: "signal", to: peer, data: { sdp: pc.localDescription?.toJSON() } });
+      this.announce();
+    } else if (data.sdp?.type === "answer") {
+      const pc = this.peers.get(peer)?.pc;
+      if (pc?.signalingState === "have-local-offer") await pc.setRemoteDescription(data.sdp);
     } else if (data.candidate) {
-      await this.pcs.get(peer)?.addIceCandidate(data.candidate).catch(() => undefined);
+      await this.peers.get(peer)?.pc.addIceCandidate(data.candidate).catch(() => undefined);
     }
   }
-
+  remoteState(peer: string, st: RemoteState) {
+    const p = this.peers.get(peer);
+    if (p) { p.remote = st; this.onChange(); }
+  }
+  unlock() {
+    this.needsUnlock = false;
+    this.peers.forEach((p) => void p.audio?.play().catch(() => undefined));
+    this.onChange();
+  }
+  private swap(slot: Slot, track: MediaStreamTrack | null) {
+    this.tracks[slot]?.stop();
+    this.tracks[slot] = track;
+    this.peers.forEach((p) => {
+      const t = p.pc.getTransceivers()[SLOTS.indexOf(slot)];
+      void t?.sender.replaceTrack(track).catch(() => undefined);
+    });
+    this.announce();
+    this.onChange();
+  }
+  async setMic(on: boolean) {
+    if (on && !this.tracks.audio) {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      this.swap("audio", s.getAudioTracks()[0]);
+      return;
+    }
+    if (this.tracks.audio) this.tracks.audio.enabled = on;
+    this.announce();
+    this.onChange();
+  }
+  async setCam(on: boolean) {
+    if (!on) return this.swap("cam", null);
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    this.swap("cam", s.getVideoTracks()[0]);
+  }
+  async setScreen(on: boolean, onEnded: () => void) {
+    if (!on) return this.swap("screen", null);
+    const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    const t = s.getVideoTracks()[0];
+    t.onended = onEnded;
+    this.swap("screen", t);
+  }
   drop(peer: string) {
-    this.pcs.get(peer)?.close();
-    this.pcs.delete(peer);
-    this.states.delete(peer);
-    const a = this.audios.get(peer);
-    if (a) a.srcObject = null;
-    this.audios.delete(peer);
+    const p = this.peers.get(peer);
+    p?.pc.close();
+    if (p?.audio) p.audio.srcObject = null;
+    this.peers.delete(peer);
     this.onChange();
   }
-
-  setMuted(m: boolean) {
-    this.muted = m;
-    this.local?.getAudioTracks().forEach((t) => (t.enabled = !m));
-    this.onChange();
-  }
-
   stop() {
     if (this.active) this.send({ type: "voice_bye" });
-    [...this.pcs.keys()].forEach((p) => this.drop(p));
-    this.local?.getTracks().forEach((t) => t.stop());
-    this.local = null;
+    [...this.peers.keys()].forEach((p) => this.drop(p));
+    SLOTS.forEach((s) => { this.tracks[s]?.stop(); this.tracks[s] = null; });
     this.active = false;
     this.onChange();
   }

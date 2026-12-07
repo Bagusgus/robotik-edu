@@ -147,3 +147,30 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-float, .animate-float-slow { animation: none; }
 }
+
+/* PictoBlox-style round palette bubbles */
+.blocklyToolbox, .blocklyToolboxDiv { padding: 6px 2px !important; background: #f8fafc !important; border-right: 1px solid #e2e8f0; }
+.blocklyToolboxCategory { margin: 2px 0; }
+.blocklyToolboxCategory { height: auto !important; min-width: 66px; padding: 6px 4px !important; border-radius: 12px; line-height: 1.1 !important; }
+.blocklyTreeRowContentContainer { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.blocklyToolboxCategory:hover { background: #eef2ff !important; }
+.blocklyToolboxSelected, .blocklyTreeSelected { background: #e0e7ff !important; }
+.blocklyTreeRow:hover { background: #eef2ff !important; }
+.blocklyTreeSelected { background: #e0e7ff !important; }
+.rb-cat-dot { width: 22px; height: 22px; border-radius: 9999px; border: 2px solid rgba(0,0,0,.12); display: block; margin-bottom: 3px; box-shadow: inset 0 -2px 0 rgba(0,0,0,.12); }
+.blocklyTreeLabel, .blocklyToolboxCategoryLabel { font-size: 11px !important; font-weight: 700; color: #334155 !important; }
+.blocklyTreeSelected .blocklyTreeLabel { color: #3730a3 !important; }
+
+/* WordPress-like article typography */
+.article-body { font-size: 1.05rem; line-height: 1.8; color: #1e293b; }
+.article-body h1 { font-size: 2rem; font-weight: 800; margin: 1.2rem 0 .6rem; line-height: 1.2; }
+.article-body h2 { font-size: 1.5rem; font-weight: 800; margin: 1.1rem 0 .5rem; }
+.article-body h3 { font-size: 1.2rem; font-weight: 700; margin: 1rem 0 .4rem; }
+.article-body p { margin: .6rem 0; }
+.article-body ul { list-style: disc; padding-left: 1.5rem; }
+.article-body ol { list-style: decimal; padding-left: 1.5rem; }
+.article-body blockquote { border-left: 4px solid #6366f1; padding-left: 1rem; color: #475569; font-style: italic; }
+.article-body img { max-width: 100%; border-radius: 1rem; margin: 1rem 0; }
+.article-body iframe { width: 100%; aspect-ratio: 16/9; height: auto; border-radius: 1rem; margin: 1rem 0; }
+.article-body a { color: #4f46e5; text-decoration: underline; }
+.article-body hr { margin: 1.5rem 0; border-color: #e2e8f0; }

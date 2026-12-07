@@ -7,6 +7,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 ProductType = Literal["ebook", "video", "class"]
+Facility = Literal["animation", "robot", "class"]
 AgeGroup = Literal["5-8", "9-13", "14-18"]
 
 
@@ -24,6 +25,12 @@ class ProductIn(BaseModel):
     content_url: str = Field(default="", max_length=2000)
     published: bool = True
     preview_pages: list[int] = Field(default_factory=list, max_length=10)
+    abstract: str = Field(default="", max_length=3000)
+    body_html: str = Field(default="", max_length=400_000)
+    facility: Facility = "animation"
+    meetings: int = Field(default=4, ge=1, le=100)
+    duration_min: int = Field(default=60, ge=5, le=480)
+    criteria: list[str] = Field(default_factory=list, max_length=10)
 
 
 class Product(BaseModel):
@@ -40,16 +47,23 @@ class Product(BaseModel):
     published: bool
     created_at: str
     preview_pages: list[int] = []
+    abstract: str = ""
+    facility: Facility = "animation"
+    meetings: int = 4
+    duration_min: int = 60
+    criteria: list[str] = []
 
 
 class ProductFull(Product):
     content_url: str
+    body_html: str = ""
 
 
 class ProductAccess(BaseModel):
     has_access: bool
     reason: Literal["purchased", "free", "staff", "owner", "none", "guest"]
     content_url: Optional[str] = None
+    body_html: str = ""
 
 
 class Me(BaseModel):
@@ -62,6 +76,17 @@ class Me(BaseModel):
     region: str = ""
     teacher_request: str = ""
     can_use_hardware: bool = False
+    can_use_robot: bool = False
+
+
+class TeacherApplication(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    birth_date: str = Field(min_length=8, max_length=20)
+    address: str = Field(min_length=5, max_length=300)
+    whatsapp: str = Field(min_length=8, max_length=20, pattern=r"^\+?[0-9 \-]{8,20}$")
+    education: str = Field(min_length=2, max_length=200)
+    experience: str = Field(min_length=1, max_length=100)
+    certificate_url: str = Field(min_length=8, max_length=1000, pattern=r"^https?://")
 
 
 class ProfileIn(BaseModel):
@@ -77,6 +102,7 @@ class UserRow(BaseModel):
     role: str
     created_at: str = ""
     teacher_request: str = ""
+    teacher_application: Optional[TeacherApplication] = None
 
 
 class UsersPage(BaseModel):
@@ -105,6 +131,7 @@ class CheckoutIn(BaseModel):
     product_id: str = ""
     product_ids: list[str] = []
     origin_url: str
+    method: Literal["card", "ewallet"] = "card"
 
 
 class CheckoutOut(BaseModel):
@@ -116,14 +143,17 @@ class PaymentStatus(BaseModel):
     session_id: str
     status: str
     payment_status: str
-    product_id: str
+    product_id: str = ""
+    kind: str = "product"
 
 
 class Transaction(BaseModel):
     session_id: str
     user_id: str
     user_email: str = ""
-    product_id: str
+    product_id: str = ""
+    provider: str = "stripe"
+    kind: str = "product"
     product_title: str = ""
     amount: float
     currency: str

@@ -1,9 +1,11 @@
 """Private 1:1 classes (guru + siswa), chat, and the live WebSocket room
 (WebRTC voice signalling, collaborative Coding Studio, remote run/upload, admin observer)."""
 
+import asyncio
 import json
 import logging
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
@@ -12,6 +14,7 @@ from pydantic import BaseModel, Field
 from clerk_auth import verify_session_token
 from lib.auth import current_member, effective_role
 from lib.db import db
+from lib.moderation import PHONE_REJECT, has_phone
 from models.schemas import now_iso
 
 router = APIRouter()
@@ -26,6 +29,15 @@ class ClassCreate(BaseModel):
     student_id: Optional[str] = None  # guru / admin
     teacher_id: Optional[str] = None  # siswa / admin
     note: str = Field(default="", max_length=500)
+    meetings_total: int = Field(default=4, ge=1, le=100)
+    duration_min: int = Field(default=60, ge=5, le=480)
+    criteria: list[str] = Field(default_factory=list, max_length=10)
+
+
+class ClassSettingsIn(BaseModel):
+    meetings_total: int = Field(ge=1, le=100)
+    duration_min: int = Field(ge=5, le=480)
+    criteria: list[str] = Field(default_factory=list, max_length=10)
 
 
 class Classroom(BaseModel):
@@ -42,12 +54,49 @@ class Classroom(BaseModel):
     created_at: str
     started_at: str = ""
     ended_at: str = ""
+    meetings_total: int = 4
+    meetings_done: int = 0
+    duration_min: int = 60
+    criteria: list[str] = []
+    locked: bool = False
+
+
+class ClassSession(BaseModel):
+    class_id: str
+    no: int
+    started_at: str
+    ended_at: str
+    scores: dict[str, int] = {}
+    note: str = ""
+    average: Optional[float] = None
+
+
+class GradeIn(BaseModel):
+    scores: dict[str, int] = Field(default_factory=dict)
+    note: str = Field(default="", max_length=1000)
+
+
+class SaveProgramIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class StudentProgress(BaseModel):
+    student_id: str
+    student_name: str
+    class_id: str
+    class_title: str
+    teacher_name: str
+    meetings_done: int
+    meetings_total: int
+    status: str
+    average: Optional[float] = None
+    sessions: list[ClassSession] = []
 
 
 class ClassProject(BaseModel):
     blocks_json: str = ""
     code: str = ""
-    mode: str = "live"
+    mode: str = "animation"
     board: str = "uno"
     editor: str = "block"
 
@@ -87,7 +136,8 @@ async def grant_product(user_id: str, product: dict, session_id: str) -> None:
         "teacher_id": product["owner_id"], "teacher_name": product.get("teacher_name", "Teacher"),
         "student_id": user_id, "student_name": student.get("name") or "Student", "product_id": product["id"],
         "status": "scheduled", "created_by": "purchase", "created_at": now_iso(), "started_at": "", "ended_at": "",
-        "project": ClassProject().model_dump(),
+        "project": ClassProject().model_dump(), "meetings_total": int(product.get("meetings") or 4), "meetings_done": 0,
+        "duration_min": int(product.get("duration_min") or 60), "criteria": product.get("criteria") or [], "locked": False,
     })
 
 
@@ -144,7 +194,8 @@ async def create_class(body: ClassCreate, m: dict = Depends(current_member)):
         "teacher_id": teacher["user_id"], "teacher_name": teacher.get("name") or "Teacher",
         "student_id": student["user_id"], "student_name": student.get("name") or "Student",
         "status": status, "created_by": m["role"], "created_at": now_iso(), "started_at": "", "ended_at": "",
-        "project": ClassProject().model_dump(),
+        "project": ClassProject().model_dump(), "meetings_total": body.meetings_total, "meetings_done": 0,
+        "duration_min": body.duration_min, "criteria": [x.strip() for x in body.criteria if x.strip()], "locked": False,
     }
     await db.classes.insert_one(doc)
     doc.pop("_id", None)
@@ -187,6 +238,9 @@ async def decline_class(class_id: str, m: dict = Depends(current_member)):
 
 @router.post("/classes/{class_id}/start", response_model=Classroom)
 async def start_class(class_id: str, m: dict = Depends(current_member)):
+    c = await _get(class_id, m)
+    if c.get("meetings_done", 0) >= c.get("meetings_total", 4):
+        raise HTTPException(status_code=409, detail="Semua pertemuan sudah selesai")
     return await _transition(class_id, m, {"scheduled"}, "active", {"teacher", "admin"})
 
 
@@ -201,9 +255,131 @@ async def schedule_class(class_id: str, body: ScheduleIn, m: dict = Depends(curr
     return c
 
 
+async def finish_meeting(class_id: str, reason: str) -> Optional[dict]:
+    """Close the running meeting: snapshot the program, count the meeting, reopen for the next one."""
+    c = await db.classes.find_one_and_update({"id": class_id, "status": "active"}, {"$set": {"status": "closing"}}, projection={"_id": 0})
+    if not c:
+        return None
+    no = c.get("meetings_done", 0) + 1
+    total = c.get("meetings_total", 4)
+    await db.class_sessions.update_one(
+        {"class_id": class_id, "no": no},
+        {"$setOnInsert": {"class_id": class_id, "no": no, "started_at": c.get("started_at", ""), "ended_at": now_iso(),
+                          "project": c.get("project") or {}, "scores": {}, "note": "", "end_reason": reason}},
+        upsert=True,
+    )
+    status = "ended" if no >= total else "scheduled"
+    patch = {"status": status, "meetings_done": no, "ended_at": now_iso(), "scheduled_at": "" if status == "scheduled" else c["scheduled_at"], "locked": False}
+    await db.classes.update_one({"id": class_id}, {"$set": patch})
+    await rooms.broadcast(class_id, {"type": "class_status", "status": status, "meetings_done": no, "reason": reason})
+    c.update(patch)
+    c.pop("project", None)
+    return c
+
+
 @router.post("/classes/{class_id}/end", response_model=Classroom)
 async def end_class(class_id: str, m: dict = Depends(current_member)):
-    return await _transition(class_id, m, {"active"}, "ended", {"teacher", "admin"})
+    c = await _get(class_id, m)
+    if c["teacher_id"] != m["user_id"]:
+        raise HTTPException(status_code=403, detail="Hanya Teacher yang dapat mengakhiri kelas")
+    out = await finish_meeting(class_id, "teacher")
+    if not out:
+        raise HTTPException(status_code=409, detail="Kelas tidak sedang berlangsung")
+    return out
+
+
+async def auto_end_loop():
+    """Ends meetings whose duration has elapsed (checked every 15 s)."""
+    while True:
+        try:
+            now = datetime.now(timezone.utc)
+            async for c in db.classes.find({"status": "active"}, {"_id": 0, "id": 1, "started_at": 1, "duration_min": 1}):
+                try:
+                    started = datetime.fromisoformat(c["started_at"])
+                except Exception:
+                    continue
+                if now >= started + timedelta(minutes=int(c.get("duration_min") or 60)):
+                    await finish_meeting(c["id"], "timeout")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("auto end failed: %s", exc)
+        await asyncio.sleep(15)
+
+
+@router.patch("/classes/{class_id}/settings", response_model=Classroom)
+async def class_settings(class_id: str, body: ClassSettingsIn, m: dict = Depends(current_member)):
+    c = await _get(class_id, m)
+    if c["teacher_id"] != m["user_id"] and m["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Akses ditolak")
+    patch = {"meetings_total": max(body.meetings_total, c.get("meetings_done", 0)), "duration_min": body.duration_min,
+             "criteria": [x.strip()[:60] for x in body.criteria if x.strip()]}
+    if c["status"] == "ended" and patch["meetings_total"] > c.get("meetings_done", 0):
+        patch["status"] = "scheduled"
+    await db.classes.update_one({"id": class_id}, {"$set": patch})
+    c.update(patch)
+    c.pop("project", None)
+    return c
+
+
+def _avg(scores: dict) -> Optional[float]:
+    return round(sum(scores.values()) / len(scores), 1) if scores else None
+
+
+@router.get("/classes/{class_id}/sessions", response_model=list[ClassSession])
+async def class_sessions(class_id: str, m: dict = Depends(current_member)):
+    await _get(class_id, m)
+    docs = await db.class_sessions.find({"class_id": class_id}, {"_id": 0, "project": 0}).sort("no", 1).to_list(200)
+    return [{**d, "average": _avg(d.get("scores") or {})} for d in docs]
+
+
+@router.put("/classes/{class_id}/sessions/{no}/grade", response_model=ClassSession)
+async def grade_session(class_id: str, no: int, body: GradeIn, m: dict = Depends(current_member)):
+    c = await _get(class_id, m)
+    if c["teacher_id"] != m["user_id"] and m["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Hanya Teacher yang dapat memberi nilai")
+    scores = {k[:60]: max(0, min(100, int(v))) for k, v in body.scores.items() if k in (c.get("criteria") or []) or not c.get("criteria")}
+    d = await db.class_sessions.find_one_and_update({"class_id": class_id, "no": no}, {"$set": {"scores": scores, "note": body.note}},
+                                                    projection={"_id": 0, "project": 0}, return_document=True)
+    if not d:
+        raise HTTPException(status_code=404, detail="Pertemuan tidak ditemukan")
+    return {**d, "average": _avg(scores)}
+
+
+@router.post("/classes/{class_id}/save-program")
+async def save_program(class_id: str, body: SaveProgramIn, m: dict = Depends(current_member)):
+    """Saves the class program into both the Teacher's and the Student's Studio."""
+    c = await _get(class_id, m)
+    if m["user_id"] not in (c["teacher_id"], c["student_id"]):
+        raise HTTPException(status_code=403, detail="Hanya peserta kelas")
+    p = ClassProject(**(c.get("project") or {}))
+    mode = p.mode if p.mode in ("animation", "robot") else ("robot" if p.mode == "upload" else "animation")
+    for owner in (c["teacher_id"], c["student_id"]):
+        await db.coding_projects.update_one(
+            {"owner_id": owner, "class_id": class_id, "name": body.name},
+            {"$set": {"board": p.board if p.board in ("uno", "nano", "nano_old", "mega") else "uno", "mode": mode,
+                      "editor": p.editor if p.editor in ("block", "text") else "block", "blocks_json": p.blocks_json,
+                      "code": p.code, "updated_at": now_iso()},
+             "$setOnInsert": {"id": str(uuid.uuid4()), "owner_id": owner, "class_id": class_id, "name": body.name, "created_at": now_iso()}},
+            upsert=True,
+        )
+    return {"ok": True}
+
+
+@router.get("/teacher/students", response_model=list[StudentProgress])
+async def teacher_students(m: dict = Depends(current_member)):
+    if m["role"] not in ("guru", "admin"):
+        raise HTTPException(status_code=403, detail="Akses ditolak")
+    q = {} if m["role"] == "admin" else {"teacher_id": m["user_id"]}
+    out = []
+    for c in await db.classes.find({**q, "status": {"$nin": ["declined", "requested"]}}, {"_id": 0, "project": 0}).to_list(2000):
+        sess = [{**d, "average": _avg(d.get("scores") or {})} for d in
+                await db.class_sessions.find({"class_id": c["id"]}, {"_id": 0, "project": 0}).sort("no", 1).to_list(200)]
+        avgs = [s["average"] for s in sess if s["average"] is not None]
+        out.append(StudentProgress(student_id=c["student_id"], student_name=c["student_name"], class_id=c["id"], class_title=c["title"],
+                                   teacher_name=c["teacher_name"], meetings_done=c.get("meetings_done", 0), meetings_total=c.get("meetings_total", 4),
+                                   status=c["status"], average=round(sum(avgs) / len(avgs), 1) if avgs else None, sessions=sess))
+    return out
 
 
 @router.get("/classes/{class_id}/messages", response_model=list[ClassMessage])
@@ -216,6 +392,8 @@ async def class_messages(class_id: str, m: dict = Depends(current_member)):
 class Rooms:
     def __init__(self):
         self.rooms: dict[str, dict[str, dict]] = {}  # class_id -> peer_id -> {ws, user_id, name, role}
+        self.screen: dict[str, bool] = {}  # class_id -> teacher is screen sharing
+        self.locked: dict[str, bool] = {}
 
     def peers(self, class_id: str) -> list[dict]:
         return [{"peer_id": pid, "user_id": p["user_id"], "name": p["name"], "role": p["role"]}
@@ -234,7 +412,8 @@ class Rooms:
 
 
 rooms = Rooms()
-RELAY = {"blockly_event", "code", "settings", "console", "sync_state", "command", "stage"}
+RELAY = {"blockly_event", "code", "settings", "console", "sync_state", "command", "stage", "media_state"}
+EDITS = {"blockly_event", "code", "settings"}
 VOICE = {"voice_hello", "voice_bye"}
 
 
@@ -254,9 +433,11 @@ async def class_socket(ws: WebSocket, class_id: str):
     uid = member["user_id"]
     role = "teacher" if uid == c["teacher_id"] else "student" if uid == c["student_id"] else "observer"
     peer_id = str(uuid.uuid4())[:8]
+    rooms.locked.setdefault(class_id, bool(c.get("locked")))
     existing = rooms.peers(class_id)
     rooms.rooms.setdefault(class_id, {})[peer_id] = {"ws": ws, "user_id": uid, "name": member.get("name") or "Pengguna", "role": role}
-    await rooms.send(ws, {"type": "welcome", "peer_id": peer_id, "role": role, "peers": existing, "status": c["status"]})
+    await rooms.send(ws, {"type": "welcome", "peer_id": peer_id, "role": role, "peers": existing, "status": c["status"],
+                          "locked": bool(c.get("locked")), "screen": rooms.screen.get(class_id, False)})
     await rooms.broadcast(class_id, {"type": "presence", "peers": rooms.peers(class_id)})
     try:
         while True:
@@ -269,11 +450,20 @@ async def class_socket(ws: WebSocket, class_id: str):
             elif t in RELAY and role != "observer":
                 if t == "command" and role != "teacher":
                     continue
+                if t in EDITS and role == "student" and rooms.locked.get(class_id):
+                    continue
                 await rooms.broadcast(class_id, {**msg, "from": peer_id}, exclude=peer_id)
             elif t == "mute" and msg.get("to"):
                 target = rooms.rooms.get(class_id, {}).get(msg["to"])
                 if target and (role == "observer" or (role == "teacher" and target["role"] == "student")):
                     await rooms.send(target["ws"], {"type": "mute", "from": peer_id, "by": role})
+            elif t == "lock" and role == "teacher":
+                rooms.locked[class_id] = bool(msg.get("locked"))
+                await db.classes.update_one({"id": class_id}, {"$set": {"locked": rooms.locked[class_id]}})
+                await rooms.broadcast(class_id, {"type": "lock", "locked": rooms.locked[class_id]})
+            elif t == "screen" and role == "teacher":
+                rooms.screen[class_id] = bool(msg.get("on"))
+                await rooms.broadcast(class_id, {"type": "screen", "on": rooms.screen[class_id], "from": peer_id}, exclude=peer_id)
             elif t in VOICE:
                 await rooms.broadcast(class_id, {"type": t, "from": peer_id, "name": member.get("name") or "", "role": role}, exclude=peer_id)
             elif t == "sync_request":
@@ -287,6 +477,9 @@ async def class_socket(ws: WebSocket, class_id: str):
                 if not text or not cur or cur["status"] != "active":
                     await rooms.send(ws, {"type": "error", "detail": "Chat hanya aktif saat kelas berlangsung"})
                     continue
+                if has_phone(text):
+                    await rooms.send(ws, {"type": "error", "detail": PHONE_REJECT})
+                    continue
                 doc = {"id": str(uuid.uuid4()), "class_id": class_id, "user_id": uid,
                        "author_name": member.get("name") or "Pengguna", "author_role": role,
                        "text": text, "created_at": now_iso()}
@@ -298,6 +491,8 @@ async def class_socket(ws: WebSocket, class_id: str):
         logger.warning("class socket error: %s", exc)
     finally:
         rooms.rooms.get(class_id, {}).pop(peer_id, None)
+        if role == "teacher":
+            rooms.screen.pop(class_id, None)
         if not rooms.rooms.get(class_id):
             rooms.rooms.pop(class_id, None)
         await rooms.broadcast(class_id, {"type": "presence", "peers": rooms.peers(class_id), "left": peer_id})
