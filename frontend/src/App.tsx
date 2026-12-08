@@ -16,6 +16,7 @@ import PaymentSuccess from "@/pages/PaymentSuccess";
 import CodingStudio from "@/pages/CodingStudio";
 import Classes from "@/pages/Classes";
 import ClassRoom from "@/pages/ClassRoom";
+import { ExclusiveGuard } from "@/components/AppTabs";
 import ArticleEditor from "@/pages/ArticleEditor";
 import Inbox from "@/pages/Inbox";
 import EventPage from "@/pages/Events";
@@ -42,14 +43,14 @@ export default function App() {
           <Route path="/sign-up/*" element={<SignUpPage />} />
           <Route path="/belajar" element={<RequireRole roles={["siswa", "guru", "admin"]}><LearningRoom /></RequireRole>} />
           <Route path="/kelas" element={<RequireRole roles={["siswa", "guru", "admin"]}><Classes /></RequireRole>} />
-          <Route path="/kelas/:id" element={<RequireRole roles={["siswa", "guru", "admin"]}><ClassRoom /></RequireRole>} />
+          <Route path="/kelas/:id" element={<RequireRole roles={["siswa", "guru", "admin"]}><ExclusiveGuard><ClassRoom /></ExclusiveGuard></RequireRole>} />
           <Route path="/guru" element={<RequireRole roles={["guru", "admin"]}><TeacherStudio /></RequireRole>} />
           <Route path="/guru/tulis" element={<RequireRole roles={["guru", "admin"]}><ArticleEditor /></RequireRole>} />
           <Route path="/guru/tulis/:id" element={<RequireRole roles={["guru", "admin"]}><ArticleEditor /></RequireRole>} />
           <Route path="/pesan" element={<RequireRole roles={["siswa", "guru", "admin"]}><Inbox /></RequireRole>} />
           <Route path="/event/:id" element={<EventPage />} />
           <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
-          <Route path="/coding" element={<CodingStudio />} />
+          <Route path="/coding" element={<ExclusiveGuard><CodingStudio /></ExclusiveGuard>} />
           <Route path="/keranjang" element={<RequireRole roles={["siswa", "guru", "admin"]}><Cart /></RequireRole>} />
           <Route path="/profil" element={<RequireRole roles={["siswa", "guru", "admin"]}><Profile /></RequireRole>} />
           <Route path="/selamat-datang" element={<RequireRole roles={["siswa", "guru", "admin"]}><Welcome /></RequireRole>} />

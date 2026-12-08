@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
+import { TabsProvider } from "@/lib/tabs";
+import { NewTabButton, TabStrip } from "@/components/AppTabs";
 import { Show, UserButton } from "@clerk/react";
 import { Bell, Menu, ShoppingCart, UserRound } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -116,6 +118,15 @@ function AuthControls() {
 }
 
 export default function Layout() {
+  return (
+    <TabsProvider>
+      <LayoutBody />
+      <NewTabButton />
+    </TabsProvider>
+  );
+}
+
+function LayoutBody() {
   const items = useNavItems();
   const [open, setOpen] = useState(false);
   return (
@@ -165,6 +176,7 @@ export default function Layout() {
             </Sheet>
           </div>
         </div>
+        <TabStrip />
       </header>
 
       <main className="flex-1">
