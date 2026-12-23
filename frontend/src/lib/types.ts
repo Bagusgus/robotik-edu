@@ -1,5 +1,5 @@
 // Hand-written mirrors of backend/models/schemas.py — keep in sync.
-export type ProductType = "ebook" | "video" | "class";
+export type ProductType = "ebook" | "video" | "class" | "hardware";
 export type Facility = "animation" | "robot" | "class";
 export type AgeGroup = "5-8" | "9-13" | "14-18";
 export type Role = "admin" | "guru" | "siswa";
@@ -21,6 +21,7 @@ export interface ProductIn {
   duration_min: number;
   criteria: string[];
   meeting_criteria: string[][];
+  stock: number;
 }
 
 export interface Product {
@@ -42,6 +43,8 @@ export interface Product {
   duration_min: number;
   criteria: string[];
   meeting_criteria: string[][];
+  stock: number;
+  sold: number;
 }
 
 export interface ProductFull extends Product {
@@ -67,6 +70,7 @@ export interface Me {
   teacher_request: string;
   can_use_hardware: boolean;
   can_use_robot: boolean;
+  mgmt_kind: string;
 }
 
 export interface TeacherApplication {
@@ -295,3 +299,23 @@ export interface AppEvent extends EventIn { id: string; created_at: string; regi
 export interface Registration { id: string; event_id: string; event_title: string; name: string; address: string; whatsapp: string; email: string; amount: number; payment_status: string; created_at: string }
 export interface RegisterOut { registration: Registration; payment_url: string }
 export interface PaymentMethods { card: boolean; ewallet: boolean }
+
+// Management dashboard — mirrors backend/routers/management.py
+export type MgmtKind = "investor" | "eksekutor";
+export interface CapitalSlot { amount: number; date: string; note: string }
+export interface MgmtAccountIn { email: string; name: string; kind: MgmtKind; bank_name: string; account_holder: string; permissions: string[]; share_percent: number; capital_slots: CapitalSlot[]; active: boolean }
+export interface MgmtAccount extends MgmtAccountIn { id: string; created_at: string; capital_total: number }
+export interface ExpenseIn { date: string; category: string; amount: number; note: string }
+export interface Expense extends ExpenseIn { id: string; created_at: string }
+export interface Phase { name: string; percent: number; end_date: string }
+export interface SchemeIn { phases: Phase[] }
+export interface Bucket { label: string; count: number; amount: number }
+export interface HardwareRow { product_id: string; title: string; sold: number; stock: number; revenue: number }
+export interface CashMonth { month: string; inflow: number; outflow: number; net: number; cumulative: number }
+export interface InvestorShare { account_id: string; name: string; share_percent: number; capital: number; returned: number; payback_percent: number; profit_after_payback: number; profit_percent: number }
+export interface MgmtDashboard {
+  account: MgmtAccount | null; permissions: string[]; students_total: number; students_by_package: Bucket[]; hardware: HardwareRow[];
+  expenses_by_category: Bucket[]; expenses_total: number; revenue_total: number; net_total: number; cashflow: CashMonth[];
+  capital_total: number; payback_percent: number; payback_reached_at: string; current_phase: string; phases: Phase[];
+  investor_pool: number; shares: InvestorShare[]; me_share: InvestorShare | null;
+}

@@ -136,7 +136,8 @@ export default function ProductDetail() {
                 <Icon className="h-3.5 w-3.5" /> {TYPE_LABEL[p.type]}
               </span>
               <span className={cn("rounded-full px-3 py-1 text-xs font-bold", AGE_STYLE[p.age_group])}>{AGE_LABEL[p.age_group]}</span>
-              <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800" data-testid="detail-facility">{FACILITY_LABEL[p.facility] ?? FACILITY_LABEL.animation}{p.facility === "class" ? ` · ${p.meetings}x pertemuan` : ""}</span>
+              {p.type === "hardware" && <span className={cn("rounded-full px-3 py-1 text-xs font-bold", p.stock > 0 ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800")} data-testid="detail-stock">{p.stock > 0 ? `Stok: ${p.stock}` : "Stok habis"}</span>}
+              {p.type !== "hardware" && <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800" data-testid="detail-facility">{FACILITY_LABEL[p.facility] ?? FACILITY_LABEL.animation}{p.facility === "class" ? ` · ${p.meetings}x pertemuan` : ""}</span>}
             </div>
             <h1 className="mt-4 text-2xl font-extrabold leading-tight text-slate-900 sm:text-3xl" data-testid="detail-title">
               {p.title}

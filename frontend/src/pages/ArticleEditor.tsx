@@ -46,7 +46,7 @@ export function pickImage(onUrl: (u: string) => void) {
   i.click();
 }
 
-const EMPTY: ProductIn = { meeting_criteria: [], title: "", description: "", type: "ebook", age_group: "9-13", price: 0, cover_url: "", content_url: "", published: true, preview_pages: [], abstract: "", body_html: "", facility: "animation", meetings: 4, duration_min: 60, criteria: [] };
+const EMPTY: ProductIn = { stock: 0, meeting_criteria: [], title: "", description: "", type: "ebook", age_group: "9-13", price: 0, cover_url: "", content_url: "", published: true, preview_pages: [], abstract: "", body_html: "", facility: "animation", meetings: 4, duration_min: 60, criteria: [] };
 
 function Tool({ on, active, children, label }: { on: () => void; active?: boolean; children: React.ReactNode; label: string }) {
   return (
@@ -160,9 +160,12 @@ export default function ArticleEditor() {
           {form.facility !== "class" && (
             <div className="grid gap-1"><Label className="text-xs">Jenis materi</Label>
               <select value={form.type} onChange={(e) => set("type", e.target.value as ProductType)} className="h-9 rounded-md border px-2 text-sm" data-testid="editor-type">
-                <option value="ebook">Ebook (tulisan)</option><option value="video">Video Tutorial</option>
+                <option value="ebook">Ebook (tulisan)</option><option value="video">Video Tutorial</option><option value="hardware">Hardware (kit/alat)</option>
               </select>
             </div>
+          )}
+          {form.type === "hardware" && form.facility !== "class" && (
+            <div className="grid gap-1"><Label className="text-xs">Stok tersedia</Label><Input type="number" min={0} value={form.stock} onChange={(e) => set("stock", Math.max(0, Number(e.target.value)))} data-testid="editor-stock" /></div>
           )}
           {form.type === "video" && form.facility !== "class" && (
             <div className="grid gap-1"><Label className="text-xs">Link video (YouTube / MP4) — tidak bisa upload langsung</Label><Input type="url" value={form.content_url} onChange={(e) => set("content_url", e.target.value)} placeholder="https://youtube.com/..." data-testid="editor-video-url" /></div>

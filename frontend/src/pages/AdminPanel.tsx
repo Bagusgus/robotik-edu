@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import ProductManager from "@/components/ProductManager";
 import { EventManager } from "@/pages/Events";
+import { ManagementAdmin } from "@/pages/Management";
 import { useMe } from "@/hooks/useMe";
 import { apiGet, apiPatch, errorMessage } from "@/lib/api";
 import type { AdminStats, Role, Transaction, UsersPage } from "@/lib/types";
@@ -166,12 +167,14 @@ export default function AdminPanel() {
           <TabsTrigger value="materi" data-testid="admin-tab-products">Semua Materi</TabsTrigger>
           <TabsTrigger value="transaksi" data-testid="admin-tab-transactions">Transaksi</TabsTrigger>
           <TabsTrigger value="event" data-testid="admin-tab-events">Event</TabsTrigger>
+          <TabsTrigger value="management" data-testid="admin-tab-management">Management</TabsTrigger>
         </TabsList>
         <TabsContent value="ringkasan" className="mt-5"><Stats /></TabsContent>
         <TabsContent value="pengguna" className="mt-5"><UsersTable /></TabsContent>
         <TabsContent value="materi" className="mt-5"><ProductManager heading="Semua Materi" /></TabsContent>
         <TabsContent value="transaksi" className="mt-5"><Transactions /></TabsContent>
         <TabsContent value="event" className="mt-5"><EventManager /></TabsContent>
+        <TabsContent value="management" className="mt-5"><ManagementAdmin /></TabsContent>
       </Tabs>
     </div>
   );

@@ -76,3 +76,11 @@ Stripe Checkout via emergentintegrations, shared test key `STRIPE_API_KEY=sk_tes
 - `lib/tabs.tsx` TabsProvider (inside Layout): tabs = list of route paths in sessionStorage; tab strip under header (shown when ≥2 tabs), active tab follows in-tab navigation, close ×.
 - Fixed "+" button bottom-left (`new-tab-button`, raised above the class media bar) → menu of pages per role (Beranda, Katalog, Modul Video, Ebook, Coding Studio, Ruang Belajar, Kelas Privat, Studio Teacher, Pesan, Keranjang, Profil) opened as a new in-app tab (same browser window).
 - Coding Studio (`/coding`) and a live Private Class (`/kelas/:id`) are exclusive: only one tab ("owner") may hold either; `ExclusiveGuard` shows "… sedang aktif di tab lain" with a button to jump to it; the + menu shows the lock and refuses with a toast. A localStorage heartbeat extends the lock across browser windows. All other pages can be open in many tabs.
+
+## Revisi v8 — Management Dashboard (Investor & Eksekutor)
+- routers/management.py. Accounts (`mgmt_accounts`, soft delete) keyed by login email: kind investor|eksekutor, bank_name, account_holder (read-only for them), permissions ⊂ students, hardware, expenses, cashflow, payback, profit_share, phases; investors also share_percent (sum of active ≤ 100) and up to 10 capital_slots. `/me.mgmt_kind` set when the signed-in email matches an active account.
+- Expenses (`mgmt_expenses`, soft delete): date, category (Iklan, Operasional Admin, Sewa Web, Pengembangan, Lainnya/custom), amount, note.
+- Scheme (`settings.profit_scheme`): Stage 1 % of net profit repays total capital (pro rata to each investor's capital); later stages pay their % of net profit until end_date, split by share_percent. Revenue = all paid payment_transactions; events replayed chronologically.
+- GET /api/management/dashboard (investor/eksekutor = redacted by permissions, never other investors' rows; real admin = everything; guru/others 403). Admin: /api/admin/management/{accounts,expenses,scheme,preview/{id}}.
+- Hardware = new product type `hardware` with `stock`; paying records `hardware_sales` and decrements stock; repeat purchases allowed; out of stock blocked.
+- UI: /dashboard (nav "Dashboard" for mgmt accounts + admin), Admin › Management (Ringkasan, Akun with preview-as, Pengeluaran, Skema).

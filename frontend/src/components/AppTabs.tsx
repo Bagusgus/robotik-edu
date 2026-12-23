@@ -56,6 +56,7 @@ export function NewTabButton() {
   }, [show]);
   const role = me?.role;
   const items = ITEMS.filter((i) => !i.roles || (role && i.roles.includes(role)));
+  if (me?.mgmt_kind || me?.real_role === "admin") items.push({ path: "/dashboard", label: "Dashboard Management", icon: <Wrench className="h-4 w-4" /> });
   return (
     <div ref={box} className={cn("fixed left-6 z-[55]", /^\/kelas\/[^/]+/.test(loc.pathname) ? "bottom-24" : "bottom-6")}>
       {show && (

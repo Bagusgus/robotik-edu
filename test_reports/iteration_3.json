@@ -1,0 +1,96 @@
+{
+  "iteration": 3,
+  "mode": "generate",
+  "summary": "New acceptance_matrix (6 criteria) covering the Revisi v8 Management Dashboard (Investor/Eksekutor accounts, per-account dashboard permissions, expenses/scheme admin UI, access control, the new Hardware product type, and payback-percentage math). Wrote 4 new backend pytest files (14 tests) and 7 new named browser checks. Backend suite (25 tests total, including the 11 pre-existing) and all 7 browser checks pass cleanly; one browser check was re-verified against the public preview URL and all 6 new checks were re-run once more for stability.",
+  "passed": 11,
+  "failed": 0,
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false,
+  "checks": [
+    {
+      "criterion": "Admin manages Investor/Eksekutor accounts (add/edit/delete, duplicate email 409, investor share >100% 400)",
+      "name": "admin-manages-mgmt-accounts",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin > Management > Akun: created tscheck-acc-{ts} (eksekutor) via the real form -> 201, row appeared. Re-submitting the same email -> 409 with the 'sudah terdaftar' toast visible. Creating an investor with share_percent high enough to push the active total over 100% -> 400 (screenshot of toast). Edited the created account's name -> PUT 200, row text updated. Deleted it -> DELETE 204, row removed from the table (soft delete, confirmed via the admin-only accounts list). Re-run once for stability: passed again."
+    },
+    {
+      "criterion": "Admin manages Investor/Eksekutor accounts (API: duplicate email 409, share >100% 400, soft delete)",
+      "name": "test_tscheck_mgmt_accounts.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "test_create_edit_delete_account: POST /admin/management/accounts -> 201, PUT -> 200 (name updated), DELETE -> 204, id absent from subsequent GET list. test_duplicate_email_rejected: 2nd POST with the same email -> 409. test_investor_share_over_100_rejected: share_percent computed to push the active investor total just over 100% -> 400. 3/3 passed."
+    },
+    {
+      "criterion": "Per-account dashboard permissions (Investor sees students/payback/profit_share/phases/cashflow + bank card, not expenses/hardware)",
+      "name": "investor-dashboard-permission-scoped",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Signed in as investor.test+clerk_test@example.com, clicked nav 'Dashboard'. mgmt-bank-info shows BCA + 'Hanya bisa diubah oleh Admin' (read-only), mgmt-stat-students/mgmt-cashflow/mgmt-payback/mgmt-phases all visible. mgmt-expenses, mgmt-hardware, mgmt-shares (other investors' per-row breakdown) all absent (count 0). Re-run against the public preview URL https://robotik-edu-2--8xakuwbj.preview.emergentagent.com: passed identically. Re-run again locally for stability: passed."
+    },
+    {
+      "criterion": "Per-account dashboard permissions (Eksekutor sees only hardware/expenses)",
+      "name": "eksekutor-dashboard-permission-scoped",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Signed in as eksekutor.test+clerk_test@example.com: mgmt-expenses and mgmt-stat-expenses visible; mgmt-stat-students, mgmt-cashflow, mgmt-payback, mgmt-phases, mgmt-shares, mgmt-students all absent (count 0), matching permissions ['hardware','expenses']. Re-run once for stability: passed."
+    },
+    {
+      "criterion": "Admin 'preview' (eye icon) shows exactly the account's view",
+      "name": "admin-preview-matches-investor-view",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin > Management > Akun, clicked the preview (eye) icon on the seeded 'TEST Investor Satu' row (read-only, not modified). mgmt-preview-dialog opened rendering the same DashboardView with mgmt-bank-info/mgmt-payback/mgmt-phases visible and mgmt-expenses/mgmt-hardware absent -- exactly the permission set verified directly on the investor account. Re-run once for stability: passed."
+    },
+    {
+      "criterion": "Access control: GET /api/management/dashboard 403 for siswa/guru; /api/admin/management/* 403 for non-admin",
+      "name": "test_tscheck_mgmt_access_control.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /management/dashboard with siswa token -> 403, guru token -> 403, admin token -> 200. GET /admin/management/accounts and /admin/management/expenses and /admin/management/scheme with guru/siswa tokens -> 403; with admin token -> 200. 6/6 passed."
+    },
+    {
+      "criterion": "Expenses and scheme (add/edit/delete expense incl. 'Lainnya' custom category, Ringkasan total updates; scheme phase edit/save, out-of-order end dates 400)",
+      "name": "admin-expenses-and-scheme",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin > Management > Pengeluaran: added a 'Lainnya' expense with a custom category name -> 201, row showed the custom category; edited amount -> 200, row updated; Ringkasan tab's mgmt-stat-expenses reflected it; deleted -> 204, row gone. Skema tab: added a phase with an out-of-order end date (before the preceding phase's end date) -> save rejected with 400 (screenshot of the failed PUT); corrected the date -> 200 saved; removed the added phase and re-saved to restore the original 2-phase scheme exactly (verified via a follow-up GET /admin/management/scheme returning the pre-existing Tahap 1/Tahap 2 doc unchanged). Re-run once for stability: passed, scheme confirmed still restored."
+    },
+    {
+      "criterion": "Expenses and scheme (API: CRUD + totals, out-of-order end dates 400)",
+      "name": "test_tscheck_mgmt_expenses_scheme.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "test_add_edit_delete_expense_updates_total: POST adds Rp 12.345 -> dashboard expenses_total increases by that amount; PUT to Rp 54.321 -> total reflects edit; DELETE -> total reverts to baseline. test_scheme_out_of_order_end_dates_rejected: a 3rd phase dated before the 2nd phase's end date -> 400, scheme left unchanged. test_scheme_valid_order_accepted_and_restored: a validly-ordered extra phase saves (200) then the original scheme is restored byte-for-byte. 3/3 passed."
+    },
+    {
+      "criterion": "Hardware product type (writing page type + stock field; product detail Stok badge; catalog Hardware filter)",
+      "name": "hardware-product-type-stock-catalog",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Guru writing page: selected type 'Hardware (kit/alat)', editor-stock field appeared, set stock=7, published tscheck-hw-{ts} -> POST /products 201. Catalog filter-type-hardware shows the new product card; opening it shows detail-stock = 'Stok: 7'. Re-run once for stability: passed."
+    },
+    {
+      "criterion": "Hardware product type (dashboard Hardware table with sold/stock)",
+      "name": "mgmt-admin-hardware-row",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Published a 2nd tscheck- hardware product (stock=9) as guru, then signed in as admin and opened /dashboard: mgmt-hw-{product_id} row visible showing stock 9 and sold 0 (no purchases yet). Re-run once for stability: passed."
+    },
+    {
+      "criterion": "Payback math (Stage 1 100% until capital C returned, payback_percent = returned/C; after 100% next stage's % of further net profit forms investor_pool split by share_percent)",
+      "name": "test_tscheck_payback_math.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "test_payback_crosses_capital_and_splits_profit_pool: inserted one TEST_ paid payment_transactions row directly in Mongo (dated inside the active Tahap 2 window, amount sized to clear capital_total=Rp1.500.000 with Rp2.000.000 of profit left over) via a pytest fixture that deletes it again on teardown. GET /management/dashboard (admin) before/after via real HTTP: payback_percent went to 100.0, payback_reached_at set, investor_pool matched the hand-computed (net_after_payback * Tahap-2 30%) within 0.5, and each investor's shares[] row (TEST Investor Satu 60%, TEST Investor Dua 20%) matched payback_percent=100 and profit_after_payback = investor_pool * share_percent/100. test_before_capital_crossed_payback_under_100 sanity-checks the un-fixtured Rp0-revenue baseline stays under 100%. 2/2 passed; fixture row confirmed deleted after the run (0 leftover TEST_tscheck_payback* docs)."
+    }
+  ],
+  "notes": [
+    "11 checks cover all 6 acceptance_matrix criteria (several criteria are both UI- and API-bearing and got one artifact per lane, as required).",
+    "Full backend suite (25 tests: 11 pre-existing classroom/coding-studio tests + 14 new management-dashboard tests) passed on two consecutive full runs with no collateral failures.",
+    "One browser check (investor-dashboard-permission-scoped) was additionally re-run against the public preview URL https://robotik-edu-2--8xakuwbj.preview.emergentagent.com and passed identically.",
+    "Fixture discipline: all new accounts/expenses/products/transactions used tscheck-/TEST_ prefixes and were cleaned up by the check/test itself (accounts soft-deleted, expenses hard-deleted, the added scheme phase removed and the scheme verified restored to its original 2-phase value, the payback test's inserted payment_transactions row deleted on teardown). No pre-existing seed rows (TEST Investor Satu/Dua, TEST Eksekutor, the 2 seeded Iklan expenses, or the Tahap 1/2 scheme) were modified.",
+    "The per-investor 'shares' breakdown (mgmt-shares) only renders when d.shares.length > 0, which only happens on the un-redacted admin/preview view per _redact() -- correctly never exposed to an investor's own dashboard, matching the 'never other investors' rows' requirement."
+  ]
+}

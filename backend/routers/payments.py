@@ -114,6 +114,11 @@ async def _fulfil(session_id: str) -> None:
         return
     ids = tx.get("product_ids") or [tx["product_id"]]
     for p in await db.products.find({"id": {"$in": ids}}, {"_id": 0}).to_list(100):
+        if p["type"] == "hardware":
+            await db.hardware_sales.update_one({"session_id": session_id, "product_id": p["id"]}, {"$setOnInsert": {
+                "session_id": session_id, "product_id": p["id"], "user_id": tx["user_id"], "qty": 1, "price": p["price"], "created_at": now_iso()}}, upsert=True)
+            await db.products.update_one({"id": p["id"], "stock": {"$gt": 0}}, {"$inc": {"stock": -1}})
+            continue
         await grant_product(tx["user_id"], p, session_id)
     await db.carts.update_one({"user_id": tx["user_id"]}, {"$pull": {"product_ids": {"$in": ids}}})
 
@@ -135,7 +140,9 @@ async def add_to_cart(product_id: str, member: dict = Depends(current_member)):
     p = await db.products.find_one({"id": product_id, "published": True}, {"_id": 0})
     if not p or p["price"] <= 0:
         raise HTTPException(status_code=400, detail="Materi tidak bisa ditambahkan ke keranjang")
-    if await db.purchases.find_one({"user_id": member["user_id"], "product_id": product_id}):
+    if p["type"] == "hardware" and p.get("stock", 0) < 1:
+        raise HTTPException(status_code=400, detail="Stok hardware habis")
+    if p["type"] != "hardware" and await db.purchases.find_one({"user_id": member["user_id"], "product_id": product_id}):
         raise HTTPException(status_code=400, detail="Anda sudah memiliki materi ini")
     await db.carts.update_one({"user_id": member["user_id"]}, {"$addToSet": {"product_ids": product_id}}, upsert=True)
     return await get_cart(member)
@@ -157,7 +164,7 @@ async def create_checkout(body: CheckoutIn, request: Request, member: dict = Dep
     ids = body.product_ids or ([body.product_id] if body.product_id else [])
     owned = set(await db.purchases.distinct("product_id", {"user_id": member["user_id"]}))
     products = [p for p in await db.products.find({"id": {"$in": ids}, "published": True}, {"_id": 0}).to_list(100)
-                if p["price"] > 0 and p["id"] not in owned]
+                if p["price"] > 0 and (p["type"] == "hardware" and p.get("stock", 0) > 0 or p["type"] != "hardware" and p["id"] not in owned)]
     if not products:
         raise HTTPException(status_code=400, detail="Tidak ada materi berbayar yang bisa dibeli")
     total = float(sum(p["price"] for p in products))

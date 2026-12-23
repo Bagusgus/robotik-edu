@@ -83,3 +83,13 @@ def guru_id(clerk_tokens):
 @pytest.fixture
 def siswa_id(clerk_tokens):
     return clerk_tokens["siswa"]["user_id"]
+
+
+@pytest.fixture
+def investor_headers(clerk_tokens):
+    return {"Authorization": f"Bearer {clerk_tokens['investor']['token']}"}
+
+
+@pytest.fixture
+def eksekutor_headers(clerk_tokens):
+    return {"Authorization": f"Bearer {clerk_tokens['eksekutor']['token']}"}

@@ -6,7 +6,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-ProductType = Literal["ebook", "video", "class"]
+ProductType = Literal["ebook", "video", "class", "hardware"]
 Facility = Literal["animation", "robot", "class"]
 AgeGroup = Literal["5-8", "9-13", "14-18"]
 
@@ -32,6 +32,7 @@ class ProductIn(BaseModel):
     duration_min: int = Field(default=60, ge=5, le=480)
     criteria: list[str] = Field(default_factory=list, max_length=10)
     meeting_criteria: list[list[str]] = Field(default_factory=list, max_length=100)
+    stock: int = Field(default=0, ge=0, le=1_000_000)
 
 
 class Product(BaseModel):
@@ -54,6 +55,8 @@ class Product(BaseModel):
     duration_min: int = 60
     criteria: list[str] = []
     meeting_criteria: list[list[str]] = []
+    stock: int = 0
+    sold: int = 0
 
 
 class ProductFull(Product):
@@ -79,6 +82,7 @@ class Me(BaseModel):
     teacher_request: str = ""
     can_use_hardware: bool = False
     can_use_robot: bool = False
+    mgmt_kind: str = ""  # "investor" | "eksekutor" when the email has an active management account
 
 
 class TeacherApplication(BaseModel):

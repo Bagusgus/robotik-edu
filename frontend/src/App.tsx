@@ -17,6 +17,7 @@ import CodingStudio from "@/pages/CodingStudio";
 import Classes from "@/pages/Classes";
 import ClassRoom from "@/pages/ClassRoom";
 import { ExclusiveGuard } from "@/components/AppTabs";
+import ManagementDashboard from "@/pages/Management";
 import ArticleEditor from "@/pages/ArticleEditor";
 import Inbox from "@/pages/Inbox";
 import EventPage from "@/pages/Events";
@@ -49,6 +50,7 @@ export default function App() {
           <Route path="/guru/tulis/:id" element={<RequireRole roles={["guru", "admin"]}><ArticleEditor /></RequireRole>} />
           <Route path="/pesan" element={<RequireRole roles={["siswa", "guru", "admin"]}><Inbox /></RequireRole>} />
           <Route path="/event/:id" element={<EventPage />} />
+          <Route path="/dashboard" element={<RequireRole roles={["siswa", "guru", "admin"]}><ManagementDashboard /></RequireRole>} />
           <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
           <Route path="/coding" element={<ExclusiveGuard><CodingStudio /></ExclusiveGuard>} />
           <Route path="/keranjang" element={<RequireRole roles={["siswa", "guru", "admin"]}><Cart /></RequireRole>} />

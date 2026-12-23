@@ -29,6 +29,7 @@ function useNavItems(): NavItem[] {
     items.push({ to: "/kelas", label: "Kelas Privat", testid: "nav-classes" });
     if (me.role === "guru" || me.role === "admin") items.push({ to: "/guru", label: "Studio Teacher", testid: "nav-teacher" });
     if (me.role === "admin") items.push({ to: "/admin", label: "Admin", testid: "nav-admin" });
+    if (me.mgmt_kind || me.real_role === "admin") items.push({ to: "/dashboard", label: "Dashboard", testid: "nav-mgmt-dashboard" });
   }
   return items;
 }

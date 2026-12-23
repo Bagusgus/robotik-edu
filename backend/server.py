@@ -15,7 +15,7 @@ load_dotenv(ROOT_DIR / '.env')
 from lib.db import client, ensure_indexes
 from lib.auth import move_retired_roles
 from clerk_auth import clerk_router
-from routers import products, users, payments, coding, classes, messages, uploads, events
+from routers import products, users, payments, coding, classes, messages, uploads, events, management
 from lib import arduino
 
 
@@ -52,6 +52,7 @@ api_router.include_router(coding.router)
 api_router.include_router(messages.router)
 api_router.include_router(uploads.router)
 api_router.include_router(events.router)
+api_router.include_router(management.router)
 
 app.include_router(clerk_router)  # /api/clerk/config and /api/__clerk/*
 

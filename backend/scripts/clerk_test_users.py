@@ -8,7 +8,7 @@ H = {"Authorization": "Bearer " + SK, "Content-Type": "application/json", "User-
 def bapi(path, body=None, method="POST"):
     req = urllib.request.Request("https://api.clerk.com/v1" + path, data=json.dumps(body).encode() if body is not None else None, method=method, headers=H)
     return json.load(urllib.request.urlopen(req))
-USERS = [("admin.test+clerk_test@example.com","Admin","Tes","admin"),("guru.test+clerk_test@example.com","Guru","Farhan","guru"),("siswa.test+clerk_test@example.com","Siswa","Budi","siswa")]
+USERS = [("admin.test+clerk_test@example.com","Admin","Tes","admin"),("guru.test+clerk_test@example.com","Guru","Farhan","guru"),("siswa.test+clerk_test@example.com","Siswa","Budi","siswa"),("investor.test+clerk_test@example.com","Investor","Satu","siswa"),("eksekutor.test+clerk_test@example.com","Eksekutor","Satu","siswa")]
 async def main():
     out = {}
     for email, fn, ln, role in USERS:
@@ -18,7 +18,7 @@ async def main():
         s = bapi("/sessions", {"user_id": u["id"]})
         tok = bapi(f"/sessions/{s['id']}/tokens", {"expires_in_seconds": 3600})["jwt"]
         ticket = bapi("/sign_in_tokens", {"user_id": u["id"], "expires_in_seconds": 3600})["token"]
-        out[role] = {"user_id": u["id"], "token": tok, "ticket": ticket}
+        out[email.split(".test")[0] if email.startswith(("investor", "eksekutor")) else role] = {"user_id": u["id"], "token": tok, "ticket": ticket}
     json.dump(out, open("/tmp/clerk_tokens.json", "w"))
     print({k: v["user_id"] for k, v in out.items()})
 import urllib.parse

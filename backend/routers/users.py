@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from lib.auth import IN_ENV, RANK, ROLES, current_member, effective_role, require_role
 from lib.db import db
+from routers.management import mgmt_kind_for
 from models.schemas import AdminStats, Me, ProfileIn, RoleIn, TeacherApplication, Transaction, UserRow, UsersPage
 
 router = APIRouter()
@@ -27,7 +28,8 @@ async def _hardware(member: dict) -> bool:
 async def me(member: dict = Depends(current_member)):
     return Me(user_id=member["user_id"], email=member.get("email", ""), name=member.get("name", ""), role=member["role"],
               real_role=member.get("real_role", member["role"]), age=member.get("age"), region=member.get("region", ""),
-              teacher_request=member.get("teacher_request", ""), can_use_hardware=(hw := await _hardware(member)), can_use_robot=hw)
+              teacher_request=member.get("teacher_request", ""), can_use_hardware=(hw := await _hardware(member)), can_use_robot=hw,
+              mgmt_kind=await mgmt_kind_for(member))
 
 
 @router.put("/me/profile", response_model=Me)

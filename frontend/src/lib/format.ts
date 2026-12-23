@@ -6,7 +6,7 @@ export const FACILITY_LABEL: Record<string, string> = {
   class: "C. Private Class 1:1",
 };
 
-export const TYPE_LABEL: Record<ProductType, string> = { ebook: "Ebook", video: "Video Tutorial", class: "Kelas Privat" };
+export const TYPE_LABEL: Record<ProductType, string> = { ebook: "Ebook", video: "Video Tutorial", class: "Kelas Privat", hardware: "Hardware" };
 
 export const AGE_LABEL: Record<AgeGroup, string> = {
   "5-8": "Usia 5-8 · Junior",
