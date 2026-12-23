@@ -263,7 +263,10 @@ export interface ClassProject {
 }
 
 export interface ClassDetail extends Classroom {
+  /** the mentor's own program (shown to every murid during Tutorial) */
   project: ClassProject;
+  /** murid user_id -> that murid's own program */
+  projects: Record<string, ClassProject>;
 }
 
 export interface ClassMessage {

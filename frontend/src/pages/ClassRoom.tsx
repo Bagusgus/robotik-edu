@@ -4,7 +4,7 @@ import { useMe } from "@/hooks/useMe";
 import { useAuth } from "@clerk/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Check, ClipboardCheck, Hand, Headphones, Lock, LockOpen, Megaphone, MessageCircle, Mic, MicOff, MonitorUp, PhoneOff, Play, Radio, Save, Send, Settings2, Square, Timer, UserRound, Video, VideoOff, Volume2, X } from "lucide-react";
+import { ArrowLeft, BookOpenCheck, Check, Eye, Hand as HandIcon, MousePointerClick, Presentation, ClipboardCheck, Hand, Headphones, Lock, LockOpen, Megaphone, MessageCircle, Mic, MicOff, MonitorUp, PhoneOff, Play, Radio, Save, Send, Settings2, Square, Timer, UserRound, Video, VideoOff, Volume2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +14,7 @@ import CodingStudio, { type CollabBridge } from "@/pages/CodingStudio";
 import { STATUS_LABEL, STATUS_STYLE } from "@/pages/Classes";
 import { apiGet, apiPatch, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { ClassSocket, MediaMesh, type RoomMsg } from "@/lib/classroom/room";
-import { MAX_STUDENTS, type ClassDetail, type ClassMember, type ClassMessage, type ClassSession, type ClassStatus } from "@/lib/types";
+import { MAX_STUDENTS, type ClassDetail, type ClassMember, type ClassProject, type ClassMessage, type ClassSession, type ClassStatus } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CriteriaPlanner, ensurePlan } from "@/components/ClassPlanning";
@@ -25,6 +25,33 @@ type TalkState = { mode: "open" | "broadcast" | "private"; user_id: string; name
 type HandEntry = { user_id: string; name: string; at: string };
 type Activity = { text: string; at: number };
 const OPEN_TALK: TalkState = { mode: "open", user_id: "", name: "" };
+/** Who sees which program: Tutorial = mentor's program on every screen; showcase = one murid's program on every screen. */
+type ViewState = { tutorial: boolean; showcase: string; showcase_name: string; control: string; control_name: string };
+const NO_VIEW: ViewState = { tutorial: false, showcase: "", showcase_name: "", control: "", control_name: "" };
+type StudioRole = CollabBridge["role"];
+type BridgeFor = (ws: string, role: StudioRole) => CollabBridge;
+
+/** Mentor's live mini screen of one murid's program (read-only, follows every change). */
+function StudentScreen({ s, online, bridgeFor, active, canControl, onControl, onShowcase }: { s: ClassMember; online: boolean; bridgeFor: BridgeFor | null; active: boolean; canControl: boolean; onControl: () => void; onShowcase: () => void }) {
+  const bridge = useMemo(() => bridgeFor?.(s.user_id, "observer") ?? null, [bridgeFor, s.user_id]);
+  return (
+    <div className="overflow-hidden rounded-2xl border-2 border-slate-900 bg-white shadow-[4px_4px_0_0_#0F172A]" data-testid={`student-screen-${s.user_id}`}>
+      <div className="flex flex-wrap items-center gap-2 border-b-2 border-slate-900 bg-slate-50 px-3 py-2">
+        <span className={cn("h-2 w-2 rounded-full", online ? "bg-emerald-500" : "bg-slate-300")} />
+        <p className="min-w-0 flex-1 truncate text-sm font-extrabold" data-testid={`student-screen-name-${s.user_id}`}>{s.name}</p>
+        {canControl && (
+          <>
+            <Button size="sm" variant="outline" className="h-7 rounded-full px-2.5 text-xs" disabled={!active} onClick={onShowcase} data-testid={`showcase-button-${s.user_id}`}><Presentation className="mr-1 h-3.5 w-3.5" /> Tampilkan ke Semua</Button>
+            <Button size="sm" className="h-7 rounded-full bg-indigo-600 px-2.5 text-xs hover:bg-indigo-700" disabled={!active} onClick={onControl} data-testid={`take-control-${s.user_id}`}><MousePointerClick className="mr-1 h-3.5 w-3.5" /> Take Control</Button>
+          </>
+        )}
+      </div>
+      <div className="pointer-events-none h-[330px] overflow-hidden">
+        <div style={{ zoom: 0.5 }}>{bridge ? <CodingStudio collab={bridge} /> : <div className="h-[660px] animate-pulse bg-slate-100" />}</div>
+      </div>
+    </div>
+  );
+}
 const ACTIVITY: Record<string, (m: RoomMsg) => string | null> = {
   blockly_event: () => "Mengedit blok program",
   code: () => "Mengetik kode",
@@ -223,6 +250,11 @@ export default function ClassRoom() {
   const [hands, setHands] = useState<HandEntry[]>([]);
   const [helping, setHelping] = useState("");
   const [activity, setActivity] = useState<Record<string, Activity>>({});
+  const [view, setView] = useState<ViewState>(NO_VIEW);
+  const [tab, setTab] = useState<"mine" | "students">("students");
+  const cache = useRef<Record<string, ClassProject>>({});
+  const detailRef = useRef<ClassDetail | undefined>(undefined);
+  detailRef.current = detail.data;
   const [, bump] = useState(0);
   const meshRef = useRef<MediaMesh | null>(null);
   const peerRef = useRef("");
@@ -249,6 +281,7 @@ export default function ClassRoom() {
       }
       if (m.type === "welcome") {
         setTalk(m.talk ?? OPEN_TALK);
+        setView(m.view ?? NO_VIEW);
         setHands(m.queue ?? []);
         setHelping(m.helping ?? "");
         setRole(m.role);
@@ -260,6 +293,7 @@ export default function ClassRoom() {
         peerRef.current = m.peer_id;
       } else if (m.type === "presence") {
         setPeers(m.peers);
+        qc.invalidateQueries({ queryKey: ["class", id] }); // fresh saved programs for anyone who just left
         if (m.left) mesh.drop(m.left);
       } else if (m.type === "class_status") {
         setStatus(m.status);
@@ -269,6 +303,7 @@ export default function ClassRoom() {
           mesh.stop();
           setRemoteScreen(false);
           setTalk(OPEN_TALK);
+          setView(NO_VIEW);
           setHands([]);
           setHelping("");
           if (m.reason === "timeout") toast.info("Waktu pertemuan habis — kelas berakhir otomatis.");
@@ -292,12 +327,28 @@ export default function ClassRoom() {
         setHands(q);
         setHelping(m.helping ?? "");
         q.forEach((h) => note(h.user_id, "Angkat tangan"));
+      } else if (m.type === "view") {
+        const v: ViewState = { tutorial: !!m.tutorial, showcase: m.showcase ?? "", showcase_name: m.showcase_name ?? "", control: m.control ?? "", control_name: m.control_name ?? "" };
+        setView((old) => {
+          if (roleRef.current === "student") {
+            const me = uidRef.current;
+            if (v.tutorial && !old.tutorial) toast.info("Tutorial dimulai — Anda sedang melihat program milik Mentor");
+            else if (!v.tutorial && old.tutorial) toast.info("Tutorial selesai — kembali ke program Anda");
+            if (v.showcase && v.showcase !== old.showcase) toast.info(v.showcase === me ? "Program Anda sedang ditampilkan ke semua murid" : `Program ini milik ${v.showcase_name}`);
+            else if (!v.showcase && old.showcase) toast.info("Tampilan selesai — kembali ke program Anda");
+            if (v.control && v.control !== old.control) toast.info(v.control === me ? "Mentor sedang mengontrol program Anda" : `Mentor sedang mengontrol program ${v.control_name}`);
+            else if (!v.control && old.control) toast.info(old.control === me ? "Mentor melepas kontrol program Anda" : `Mentor melepas kontrol program ${old.control_name}`);
+          }
+          return v;
+        });
+      } else if (m.type === "lock") {
+        setLocked(!!m.locked);
+        if (roleRef.current === "student") toast.info(m.locked ? "Semua program dikunci oleh Mentor" : "Kunci dibuka — Anda bisa mengedit lagi");
       } else if (m.type === "roster") qc.invalidateQueries({ queryKey: ["class", id] });
       else if (m.type === "voice_hello") void mesh.onHello(m.from);
       else if (m.type === "voice_bye") mesh.drop(m.from);
       else if (m.type === "signal") void mesh.onSignal(m.from, peerRef.current, m.data);
       else if (m.type === "media_state") mesh.remoteState(m.from, m.state);
-      else if (m.type === "lock") setLocked(!!m.locked);
       else if (m.type === "screen") setRemoteScreen(!!m.on);
       else if (m.type === "error") toast.error(m.detail);
       else if (m.type === "mute") {
@@ -319,13 +370,41 @@ export default function ClassRoom() {
   }, [id]);
 
   const effStatus = status ?? detail.data?.status ?? null;
-  const studioRole = role && effStatus === "active" ? role : "observer";
-  const project = detail.data?.project;
-  const bridge = useMemo<CollabBridge | null>(() => {
-    if (!socket || !role || !project) return null;
-    return { role: studioRole, initial: { blocks_json: project.blocks_json, code: project.code, mode: project.mode, board: project.board, editor: project.editor }, send: socket.send, subscribe: socket.subscribe };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [socket, role, studioRole, !!project]);
+  const loaded = !!detail.data;
+  /** One bridge per program ("workspace" = owner user_id): tags outgoing studio traffic, keeps only that program's incoming traffic. */
+  const bridgeFor = useMemo<BridgeFor | null>(() => {
+    if (!socket || !loaded) return null;
+    return (ws, r) => {
+      const d = detailRef.current;
+      const init = cache.current[ws] ?? (ws === d?.teacher_id ? d?.project : d?.projects?.[ws]) ?? d?.project;
+      const local = new Set<(m: RoomMsg) => void>();
+      const mine = ws === uidRef.current;
+      return {
+        role: r,
+        initial: { blocks_json: init?.blocks_json ?? "", code: init?.code ?? "", mode: init?.mode ?? "animation", board: init?.board ?? "uno", editor: init?.editor ?? "block" },
+        send: (m) => {
+          if (m.type === "save") cache.current[ws] = m.project;
+          if (m.type === "sync_state") cache.current[ws] = { blocks_json: m.state.blocks_json, code: m.state.code, mode: m.state.mode, board: m.state.board, editor: m.state.editor };
+          // my own program: answer my fresh studio from the last local copy (work stays intact across Tutorial / showcase)
+          if (m.type === "sync_request" && mine && cache.current[ws]) {
+            const st = { ...cache.current[ws], current: undefined };
+            setTimeout(() => local.forEach((h) => h({ type: "sync_state", ws, state: st })), 0);
+          }
+          socket.send({ ...m, ws });
+        },
+        subscribe: (h) => {
+          local.add(h);
+          const off = socket.subscribe((m) => {
+            if (!m.ws || m.ws === ws) h(m);
+          });
+          return () => {
+            local.delete(h);
+            off();
+          };
+        },
+      };
+    };
+  }, [socket, loaded]);
 
   useEffect(() => {
     const mesh = meshRef.current;
@@ -386,6 +465,37 @@ export default function ClassRoom() {
   const showScreen = role !== "teacher" && remoteScreen && effStatus === "active";
   const sharing = role === "teacher" && !!mesh?.screenOn;
   const studentLocked = role === "student" && locked;
+  const live_ = effStatus === "active";
+  const teacherId = c?.teacher_id ?? "";
+  const me_ = userId ?? "";
+  // which program is on my main screen, and with which rights
+  let mainWs = "";
+  let mainRole: StudioRole = "observer";
+  let mainLocked = false;
+  let allowRun = false;
+  let showGrid = false;
+  if (c && role === "student") {
+    // the shown murid keeps their own (locked) studio, so it stays intact and feeds everyone live
+    mainWs = live_ && view.tutorial ? teacherId : live_ && view.showcase && view.showcase !== me_ ? view.showcase : me_;
+    mainRole = live_ && mainWs === me_ ? "student" : "observer";
+    mainLocked = studentLocked || (live_ && view.showcase === me_);
+  } else if (c && role) {
+    const canAct = role === "teacher" && live_;
+    if (live_ && view.showcase) {
+      mainWs = view.showcase;
+      mainRole = canAct ? "teacher" : "observer";
+      mainLocked = true;
+      allowRun = canAct;
+    } else if (live_ && view.control) {
+      mainWs = view.control;
+      mainRole = canAct ? "teacher" : "observer";
+    } else if (view.tutorial || tab === "mine" || !roster.length) {
+      mainWs = teacherId;
+      mainRole = canAct ? "teacher" : "observer";
+    } else showGrid = true;
+  }
+  const mainBridge = useMemo(() => (bridgeFor && mainWs ? bridgeFor(mainWs, mainRole) : null), [bridgeFor, mainWs, mainRole]);
+  const sendView = (action: "tutorial" | "showcase" | "control", on: boolean, uid = "") => socket?.send({ type: "view", action, on, user_id: uid });
   const remotes = peers.filter((p) => p.peer_id !== myPeer);
 
   return (
@@ -410,9 +520,14 @@ export default function ClassRoom() {
         {c && effStatus === "active" && c.started_at && <Countdown startedAt={c.started_at} minutes={c.duration_min} />}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {role === "teacher" && effStatus === "active" && (
-            <Button size="sm" variant={locked ? "default" : "outline"} className="rounded-full" onClick={() => socket?.send({ type: "lock", locked: !locked })} data-testid="class-lock-toggle">
-              {locked ? <Lock className="mr-1 h-4 w-4" /> : <LockOpen className="mr-1 h-4 w-4" />} {locked ? "Murid hanya memantau" : "Kunci kontrol Murid"}
-            </Button>
+            <>
+              <Button size="sm" variant={view.tutorial ? "default" : "outline"} className={cn("rounded-full", view.tutorial && "bg-sky-600 hover:bg-sky-700")} onClick={() => sendView("tutorial", !view.tutorial)} data-testid="tutorial-toggle">
+                <BookOpenCheck className="mr-1 h-4 w-4" /> {view.tutorial ? "Selesai Tutorial" : "Mulai Tutorial"}
+              </Button>
+              <Button size="sm" variant={locked ? "default" : "outline"} className={cn("rounded-full", locked && "bg-rose-600 hover:bg-rose-700")} onClick={() => socket?.send({ type: "lock", locked: !locked })} data-testid="class-lock-toggle">
+                {locked ? <Lock className="mr-1 h-4 w-4" /> : <LockOpen className="mr-1 h-4 w-4" />} {locked ? "Buka Kunci Program" : "Kunci Semua Program"}
+              </Button>
+            </>
           )}
           {(role === "teacher" || role === "student") && (
             <Button size="sm" variant="outline" className="rounded-full" onClick={() => { const n = window.prompt("Nama program:", `${c?.title ?? "Kelas"} - Pertemuan ${(c?.meetings_done ?? 0) + 1}`); if (n?.trim()) saveProgram.mutate(n.trim()); }} data-testid="class-save-program">
@@ -433,7 +548,28 @@ export default function ClassRoom() {
           {effStatus === "scheduled" ? (role === "teacher" ? "Klik 'Mulai Pertemuan' untuk mengaktifkan suara, kamera, chat, dan edit bersama. Program pertemuan sebelumnya dilanjutkan." : "Menunggu mentor memulai pertemuan.") : "Semua pertemuan selesai — Coding Studio hanya bisa dilihat."}
         </div>
       )}
-      {studentLocked && effStatus === "active" && <div className="bg-indigo-50 px-4 py-2 text-sm text-indigo-900" data-testid="classroom-locked-note">Mentor sedang mengendalikan program — Anda bisa memantau.</div>}
+      {locked && effStatus === "active" && !view.tutorial && !view.showcase && (
+        <div className="flex items-center gap-2 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-900" data-testid="classroom-locked-note">
+          <Lock className="h-4 w-4" /> {role === "student" ? "Program sedang dikunci oleh Mentor — Anda belum bisa mengubah apa pun." : "Semua program murid sedang dikunci."}
+        </div>
+      )}
+      {effStatus === "active" && (view.tutorial || view.showcase || view.control) && (
+        <div className={cn("flex flex-wrap items-center gap-2 px-4 py-2.5 text-sm font-bold", view.tutorial ? "bg-sky-600 text-white" : view.showcase ? "bg-fuchsia-600 text-white" : "bg-indigo-100 text-indigo-900")} data-testid="view-banner">
+          {view.tutorial ? <BookOpenCheck className="h-4 w-4" /> : view.showcase ? <Presentation className="h-4 w-4" /> : <MousePointerClick className="h-4 w-4" />}
+          <span data-testid="view-banner-text">
+            {view.tutorial
+              ? role === "student" ? "Anda sedang melihat program milik Mentor — program tidak bisa diubah." : "Tutorial berlangsung — program Anda tampil di layar semua murid."
+              : view.showcase
+                ? role === "student" ? (view.showcase === me_ ? "Program Anda sedang ditampilkan ke semua murid — program tidak bisa diubah." : `Program ini milik ${view.showcase_name} — program tidak bisa diubah.`) : `Menampilkan program ${view.showcase_name} ke semua murid. Tekan Run untuk menjalankannya di stage semua murid.`
+                : role === "student" ? (view.control === me_ ? "Mentor sedang mengontrol program Anda." : `Mentor sedang mengontrol program ${view.control_name}.`) : `Anda mengontrol program ${view.control_name}.`}
+          </span>
+          {role === "teacher" && (
+            <Button size="sm" variant="outline" className="ml-auto h-7 rounded-full bg-white text-slate-900" onClick={() => sendView(view.tutorial ? "tutorial" : view.showcase ? "showcase" : "control", false)} data-testid="view-stop-button">
+              {view.tutorial ? "Selesai Tutorial" : view.showcase ? "Hentikan Tampilan" : "Lepas Kontrol"}
+            </Button>
+          )}
+        </div>
+      )}
       {effStatus === "active" && talk.mode !== "open" && (
         <div className={cn("flex flex-wrap items-center gap-2 px-4 py-2 text-sm font-semibold", talk.mode === "broadcast" ? "bg-orange-100 text-orange-900" : "bg-violet-100 text-violet-900")} data-testid="talk-banner">
           {talk.mode === "broadcast" ? <Megaphone className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
@@ -536,8 +672,21 @@ export default function ClassRoom() {
             <span className="absolute left-4 top-4 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">Layar Mentor</span>
           </div>
         )}
-        {bridge ? (
-          <CodingStudio key={`${id}-${studioRole}`} collab={bridge} locked={studentLocked || showScreen || sharing} runBlocked={showScreen || sharing} />
+        {role && role !== "student" && c && roster.length > 0 && !(live_ && (view.showcase || view.control || view.tutorial)) && (
+          <div className="flex items-center gap-1 border-b bg-white px-3 py-2" data-testid="studio-tabs">
+            <button type="button" onClick={() => setTab("students")} className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors", tab === "students" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100")} data-testid="studio-tab-students"><Eye className="h-3.5 w-3.5" /> Layar Murid ({roster.length})</button>
+            <button type="button" onClick={() => setTab("mine")} className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors", tab === "mine" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100")} data-testid="studio-tab-mine"><HandIcon className="h-3.5 w-3.5" /> {role === "teacher" ? "Program Saya" : "Program Mentor"}</button>
+          </div>
+        )}
+        {showGrid && c ? (
+          <div className="grid gap-4 p-4 xl:grid-cols-2" data-testid="student-screens">
+            {roster.map((s) => (
+              <StudentScreen key={s.user_id} s={s} bridgeFor={bridgeFor} online={peers.some((p) => p.user_id === s.user_id && p.role === "student")} active={live_} canControl={role === "teacher"}
+                onControl={() => sendView("control", true, s.user_id)} onShowcase={() => sendView("showcase", true, s.user_id)} />
+            ))}
+          </div>
+        ) : mainBridge ? (
+          <CodingStudio key={`${id}-${mainWs}-${mainRole}`} collab={mainBridge} locked={mainLocked || showScreen || sharing} allowRun={allowRun} runBlocked={showScreen || sharing} />
         ) : (
           <div className="m-4 h-[520px] animate-pulse rounded-2xl bg-slate-200" data-testid="classroom-loading" />
         )}

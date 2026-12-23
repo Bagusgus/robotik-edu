@@ -35,7 +35,7 @@ export interface AnimTarget { id: string; kind: "stage" | "sprite"; name: string
 export interface AnimProject { targets: AnimTarget[]; backdrops: string[]; backdrop: number }
 
 type L = () => void;
-class AnimStore {
+export class AnimStore {
   state: StageState = { sprites: [], backdrops: ["park"], backdrop: 0 };
   private ls = new Set<L>();
   subscribe = (l: L) => {
@@ -74,6 +74,8 @@ class AnimStore {
   }
 }
 export const anim = new AnimStore();
+/** Store of the studio the user last touched — used by block dropdowns (sprite/backdrop names). */
+export const animRef: { current: AnimStore } = { current: anim };
 
 export const STARTER_ANIM = (): AnimProject => ({
   backdrops: ["park", "beach"],
@@ -132,9 +134,7 @@ function noise(t0: number, dur: number, vol = 0.3, lp = 800) {
   s.start(t0);
 }
 /** Plays an animal sound; resolves with its length in seconds. */
-export const soundHook: { fn: ((id: string) => void) | null } = { fn: null };
 export function playSound(id: string): number {
-  soundHook.fn?.(id);
   ctx ??= new AudioContext();
   void ctx.resume();
   const t = ctx.currentTime + 0.01;
@@ -176,7 +176,7 @@ function overlaps(a: SpriteState, b: SpriteState) {
   return Math.hypot(a.x - b.x, a.y - b.y) < r * 0.8;
 }
 
-export function runAnimation(targets: { id: string; code: string }[], onError: (m: string) => void, onEnd: () => void): AnimRun {
+export function runAnimation(targets: { id: string; code: string }[], onError: (m: string) => void, onEnd: () => void, anim: AnimStore = animRef.current, onSound?: (id: string) => void): AnimRun {
   let stopped = false;
   const handlers = new Map<string, (() => Promise<void>)[]>();
   const live = new Set<Promise<void>>();
@@ -281,10 +281,12 @@ export function runAnimation(targets: { id: string; code: string }[], onError: (
       backdropName: () => anim.get().backdrops[anim.get().backdrop] ?? "",
       play: (s) => {
         guard();
+        onSound?.(String(s));
         playSound(String(s));
       },
       playWait: async (s) => {
         guard();
+        onSound?.(String(s));
         await api.wait(playSound(String(s)));
       },
       broadcast: (m) => {

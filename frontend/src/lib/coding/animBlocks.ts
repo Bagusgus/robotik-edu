@@ -2,16 +2,16 @@
 import * as Blockly from "blockly/core";
 import { javascriptGenerator, Order } from "blockly/javascript";
 import { COLORS, GREEN_FLAG, controlBlocks, def, hat, num, operatorsCat, stmt, txt, variablesCat } from "./blocks";
-import { BACKDROPS, COLOR_OPTS, SOUNDS, anim } from "./animation";
+import { BACKDROPS, COLOR_OPTS, SOUNDS, animRef } from "./animation";
 
 type Opt = [string, string];
 const KEYS: Opt[] = [["space", "space"], ["up arrow", "up"], ["down arrow", "down"], ["left arrow", "left"], ["right arrow", "right"], ["enter", "enter"], ["shift", "shift"], ["any", "any"],
   ...("abcdefghijklmnopqrstuvwxyz0123456789".split("").map((k): Opt => [k, k]))];
 const backdropOpts = (): Opt[] => {
-  const list = anim.get().backdrops;
+  const list = animRef.current.get().backdrops;
   return (list.length ? list : ["park"]).map((id): Opt => [BACKDROPS.find((b) => b.id === id)?.name ?? id, id]);
 };
-const touchOpts = (): Opt[] => [["mouse-pointer", "_mouse_"], ["edge", "_edge_"], ...anim.get().sprites.map((s): Opt => [s.name, s.name])];
+const touchOpts = (): Opt[] => [["mouse-pointer", "_mouse_"], ["edge", "_edge_"], ...animRef.current.get().sprites.map((s): Opt => [s.name, s.name])];
 const reporter = (b: Blockly.Block, c: string, check = "Number") => {
   b.setOutput(true, check);
   b.setColour(c);

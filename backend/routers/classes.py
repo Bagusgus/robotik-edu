@@ -47,6 +47,10 @@ async def migrate_rooms() -> None:
     async for c in db.classes.find({"student_ids": {"$exists": False}}, {"_id": 0, "id": 1, "student_id": 1, "student_name": 1}):
         first = [{"user_id": c["student_id"], "name": c.get("student_name")}] if c.get("student_id") else []
         await db.classes.update_one({"id": c["id"]}, {"$set": roster_fields(first)})
+    # rooms from before "own program per murid": each murid starts from the previously shared program
+    async for c in db.classes.find({"projects": {"$exists": False}}, {"_id": 0, "id": 1, "student_ids": 1, "project": 1}):
+        base = c.get("project") or ClassProject().model_dump()
+        await db.classes.update_one({"id": c["id"]}, {"$set": {"projects": {x: base for x in c.get("student_ids") or []}}})
 
 
 class ClassCreate(BaseModel):
@@ -200,7 +204,8 @@ class ClassProject(BaseModel):
 
 
 class ClassDetail(Classroom):
-    project: ClassProject = ClassProject()
+    project: ClassProject = ClassProject()  # the mentor's own program (shown to all murid in Tutorial)
+    projects: dict[str, ClassProject] = {}  # murid user_id -> that murid's own program
 
 
 class ClassMessage(BaseModel):
@@ -240,7 +245,7 @@ async def grant_product(user_id: str, product: dict, session_id: str) -> None:
         "teacher_id": product["owner_id"], "teacher_name": product.get("teacher_name", "Teacher"),
         **roster_fields([student]), "product_id": product["id"],
         "status": "scheduled", "created_by": "purchase", "created_at": now_iso(), "started_at": "", "ended_at": "",
-        "project": ClassProject().model_dump(), "meetings_total": int(product.get("meetings") or 4), "meetings_done": 0,
+        "project": ClassProject().model_dump(), "projects": {}, "meetings_total": int(product.get("meetings") or 4), "meetings_done": 0,
         "duration_min": int(product.get("duration_min") or 60), "criteria": product.get("criteria") or [], "locked": False,
         "meeting_criteria": plan_criteria(int(product.get("meetings") or 4), product.get("meeting_criteria") or [], product.get("criteria") or []),
     })
@@ -308,7 +313,7 @@ async def create_class(body: ClassCreate, m: dict = Depends(current_member)):
         "teacher_id": teacher["user_id"], "teacher_name": teacher.get("name") or "Teacher",
         **roster_fields(students),
         "status": status, "created_by": m["role"], "created_at": now_iso(), "started_at": "", "ended_at": "",
-        "project": ClassProject().model_dump(), "meetings_total": body.meetings_total, "meetings_done": 0,
+        "project": ClassProject().model_dump(), "projects": {}, "meetings_total": body.meetings_total, "meetings_done": 0,
         "duration_min": body.duration_min, "criteria": [x.strip() for x in body.criteria if x.strip()], "locked": False,
     }
     await db.classes.insert_one(doc)
@@ -348,9 +353,16 @@ async def set_students(class_id: str, body: StudentsIn, m: dict = Depends(curren
     return c
 
 
+def own_projects(c: dict) -> dict:
+    """Every murid has an own program (new murid start from an empty program)."""
+    mine = c.get("projects") or {}
+    return {s: mine.get(s) or ClassProject().model_dump() for s in sids(c)}
+
+
 @router.get("/classes/{class_id}", response_model=ClassDetail)
 async def get_class(class_id: str, m: dict = Depends(current_member)):
-    return await _get(class_id, m)
+    c = await _get(class_id, m)
+    return {**c, "projects": own_projects(c)}
 
 
 async def _transition(class_id: str, m: dict, allowed_from: set[str], to: str, who: set[str]) -> dict:
@@ -414,7 +426,7 @@ async def finish_meeting(class_id: str, reason: str) -> Optional[dict]:
     await db.class_sessions.update_one(
         {"class_id": class_id, "no": no},
         {"$setOnInsert": {"class_id": class_id, "no": no, "started_at": c.get("started_at", ""), "ended_at": now_iso(),
-                          "project": c.get("project") or {}, "scores": {}, "note": "", "end_reason": reason}},
+                          "project": c.get("project") or {}, "projects": own_projects(c), "scores": {}, "note": "", "end_reason": reason}},
         upsert=True,
     )
     status = "ended" if no >= total else "scheduled"
@@ -520,19 +532,25 @@ async def grade_session(class_id: str, no: int, body: GradeIn, m: dict = Depends
 
 @router.post("/classes/{class_id}/save-program")
 async def save_program(class_id: str, body: SaveProgramIn, m: dict = Depends(current_member)):
-    """Saves the class program into both the Teacher's and the Student's Studio."""
+    """Mentor: saves the mentor's program to the mentor's Studio. Murid: saves own program to own + mentor's Studio."""
     c = await _get(class_id, m)
-    if m["user_id"] != c["teacher_id"] and m["user_id"] not in sids(c):
+    uid = m["user_id"]
+    if uid != c["teacher_id"] and uid not in sids(c):
         raise HTTPException(status_code=403, detail="Hanya peserta kelas")
-    p = ClassProject(**(c.get("project") or {}))
+    if uid == c["teacher_id"]:
+        p, owners, name = ClassProject(**(c.get("project") or {})), [uid], body.name
+    else:
+        p, owners = ClassProject(**own_projects(c)[uid]), [uid, c["teacher_id"]]
+        name = body.name
     mode = p.mode if p.mode in ("animation", "robot") else ("robot" if p.mode == "upload" else "animation")
-    for owner in [c["teacher_id"], *sids(c)]:
+    for owner in owners:
+        nm = name if owner == uid else f"{m.get('name') or 'Murid'} - {name}"[:80]
         await db.coding_projects.update_one(
-            {"owner_id": owner, "class_id": class_id, "name": body.name},
+            {"owner_id": owner, "class_id": class_id, "name": nm},
             {"$set": {"board": p.board if p.board in ("uno", "nano", "nano_old", "mega") else "uno", "mode": mode,
                       "editor": p.editor if p.editor in ("block", "text") else "block", "blocks_json": p.blocks_json,
                       "code": p.code, "updated_at": now_iso()},
-             "$setOnInsert": {"id": str(uuid.uuid4()), "owner_id": owner, "class_id": class_id, "name": body.name, "created_at": now_iso()}},
+             "$setOnInsert": {"id": str(uuid.uuid4()), "owner_id": owner, "class_id": class_id, "name": nm, "created_at": now_iso()}},
             upsert=True,
         )
     return {"ok": True}
@@ -570,6 +588,18 @@ class Rooms:
         self.hands: dict[str, list[dict]] = {}  # class_id -> raise-hand queue in order
         self.helping: dict[str, str] = {}  # class_id -> murid user_id the mentor is handling
         self.talk: dict[str, dict] = {}  # class_id -> {mode: open|broadcast|private, user_id, name}
+        self.view: dict[str, dict] = {}  # class_id -> {tutorial, showcase, showcase_name, control, control_name}
+
+    def view_state(self, class_id: str) -> dict:
+        return self.view.get(class_id) or {"tutorial": False, "showcase": "", "showcase_name": "", "control": "", "control_name": ""}
+
+    async def to_workspace(self, class_id: str, owner: str, teacher_id: str, msg: dict, exclude: str):
+        """Studio traffic of one program goes to the mentor/admin, its owner and - during Tutorial / Tampilkan - every murid."""
+        v = self.view_state(class_id)
+        shown = (owner == teacher_id and v["tutorial"]) or v["showcase"] == owner
+        for pid, p in list(self.rooms.get(class_id, {}).items()):
+            if pid != exclude and (p["role"] != "student" or p["user_id"] == owner or shown):
+                await self.send(p["ws"], msg)
 
     def talk_state(self, class_id: str) -> dict:
         return self.talk.get(class_id) or {"mode": "open", "user_id": "", "name": ""}
@@ -578,7 +608,7 @@ class Rooms:
         return {"type": "hands", "queue": self.hands.get(class_id, []), "helping": self.helping.get(class_id, "")}
 
     def reset(self, class_id: str):
-        for d in (self.hands, self.helping, self.talk):
+        for d in (self.hands, self.helping, self.talk, self.view):
             d.pop(class_id, None)
 
     def peers(self, class_id: str) -> list[dict]:
@@ -598,8 +628,23 @@ class Rooms:
 
 
 rooms = Rooms()
-RELAY = {"blockly_event", "code", "settings", "console", "sync_state", "command", "stage", "media_state", "run_state", "anim_event"}
+RELAY = {"media_state"}
+STUDIO = {"blockly_event", "code", "settings", "console", "sync_state", "sync_request", "command", "stage", "run_state", "anim_event"}
 EDITS = {"blockly_event", "code", "settings"}
+
+
+def may_send(role: str, uid: str, owner: str, t: str, v: dict, teacher_id: str, locked: bool) -> bool:
+    """Each murid edits only their own program; the mentor edits their own, or a murid's while holding Take Control."""
+    if t == "sync_request":
+        return True
+    shown = (owner == teacher_id and v["tutorial"]) or v["showcase"] == owner
+    if role == "student":
+        if owner == uid:
+            return t != "command" and not (t in EDITS and (locked or v["tutorial"] or v["showcase"]))
+        return t == "anim_event" and shown  # keys / clicks on the program being shown
+    if role != "teacher":
+        return False
+    return owner == uid or v["control"] == owner or (v["showcase"] == owner and t not in EDITS)
 VOICE = {"voice_hello", "voice_bye"}
 
 
@@ -625,7 +670,7 @@ async def class_socket(ws: WebSocket, class_id: str):
     rooms.rooms.setdefault(class_id, {})[peer_id] = {"ws": ws, "user_id": uid, "name": member.get("name") or "Pengguna", "role": role}
     await rooms.send(ws, {"type": "welcome", "peer_id": peer_id, "role": role, "peers": existing, "status": c["status"],
                           "locked": bool(c.get("locked")), "screen": rooms.screen.get(class_id, False),
-                          "talk": rooms.talk_state(class_id), **{k: v for k, v in rooms.hands_msg(class_id).items() if k != "type"}})
+                          "talk": rooms.talk_state(class_id), "view": rooms.view_state(class_id), **{k: v for k, v in rooms.hands_msg(class_id).items() if k != "type"}})
     await rooms.broadcast(class_id, {"type": "presence", "peers": rooms.peers(class_id)})
     try:
         while True:
@@ -636,11 +681,30 @@ async def class_socket(ws: WebSocket, class_id: str):
                 if target:
                     await rooms.send(target["ws"], {"type": "signal", "from": peer_id, "data": msg.get("data")})
             elif t in RELAY and role != "observer":
-                if t == "command" and role != "teacher":
-                    continue
-                if t in EDITS and role == "student" and rooms.locked.get(class_id):
-                    continue
                 await rooms.broadcast(class_id, {**msg, "from": peer_id}, exclude=peer_id)
+            elif t in STUDIO:
+                owner = str(msg.get("ws") or (uid if role != "observer" else ""))
+                if owner and may_send(role, uid, owner, t, rooms.view_state(class_id), c["teacher_id"], bool(rooms.locked.get(class_id))):
+                    await rooms.to_workspace(class_id, owner, c["teacher_id"], {**msg, "ws": owner, "from": peer_id}, exclude=peer_id)
+            elif t == "view" and role == "teacher":
+                v = rooms.view_state(class_id)
+                action, on, target = msg.get("action"), bool(msg.get("on")), str(msg.get("user_id") or "")
+                if on and action in ("showcase", "control"):
+                    cur = await db.classes.find_one({"id": class_id}, {"_id": 0, "students": 1}) or {}
+                    st = next((x for x in (cur.get("students") or []) if x["user_id"] == target), None)
+                    if not st:
+                        await rooms.send(ws, {"type": "error", "detail": "Murid tidak ada di kelas ini"})
+                        continue
+                if action == "tutorial":
+                    v = {**v, "tutorial": on, "showcase": "", "showcase_name": "", "control": "", "control_name": ""} if on else {**v, "tutorial": False}
+                elif action == "showcase":
+                    v = {**v, "tutorial": False, "showcase": target, "showcase_name": st["name"], "control": "", "control_name": ""} if on else {**v, "showcase": "", "showcase_name": ""}
+                elif action == "control":
+                    v = {**v, "tutorial": False, "showcase": "", "showcase_name": "", "control": target, "control_name": st["name"]} if on else {**v, "control": "", "control_name": ""}
+                else:
+                    continue
+                rooms.view[class_id] = v
+                await rooms.broadcast(class_id, {"type": "view", **v})
             elif t == "mute" and msg.get("to"):
                 target = rooms.rooms.get(class_id, {}).get(msg["to"])
                 if target and (role == "observer" or (role == "teacher" and target["role"] == "student")):
@@ -689,7 +753,11 @@ async def class_socket(ws: WebSocket, class_id: str):
                 await rooms.broadcast(class_id, {"type": "sync_request", "from": peer_id}, exclude=peer_id)
             elif t == "save" and role != "observer":
                 p = ClassProject(**(msg.get("project") or {}))
-                await db.classes.update_one({"id": class_id}, {"$set": {"project": p.model_dump()}})
+                owner = str(msg.get("ws") or uid)
+                if role == "teacher" and owner == uid:
+                    await db.classes.update_one({"id": class_id}, {"$set": {"project": p.model_dump()}})
+                elif owner == uid or (role == "teacher" and rooms.view_state(class_id)["control"] == owner):
+                    await db.classes.update_one({"id": class_id, "student_ids": owner}, {"$set": {f"projects.{owner}": p.model_dump()}})
             elif t == "chat" and role != "observer":
                 cur = await db.classes.find_one({"id": class_id}, {"status": 1})
                 text = str(msg.get("text", "")).strip()[:2000]
@@ -714,6 +782,8 @@ async def class_socket(ws: WebSocket, class_id: str):
             rooms.screen.pop(class_id, None)
             if rooms.talk.pop(class_id, None):
                 await rooms.broadcast(class_id, {"type": "talk", **rooms.talk_state(class_id)})
+            if rooms.view.pop(class_id, None):
+                await rooms.broadcast(class_id, {"type": "view", **rooms.view_state(class_id)})
         if not rooms.rooms.get(class_id):
             rooms.rooms.pop(class_id, None)
             rooms.reset(class_id)

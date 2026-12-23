@@ -1,9 +1,10 @@
 import { useRef, useSyncExternalStore } from "react";
-import { anim, backdropById, charById, input } from "@/lib/coding/animation";
+import { anim as defaultStore, backdropById, charById, input, type AnimStore } from "@/lib/coding/animation";
 import { cn } from "@/lib/utils";
 
 /** 480×360 Scratch-style stage with multiple sprites and backdrops. */
-export default function AnimStage({ running, onSpriteClick, editable }: { running: boolean; onSpriteClick: (id: string) => void; editable: boolean }) {
+export default function AnimStage({ running, onSpriteClick, editable, store }: { running: boolean; onSpriteClick: (id: string) => void; editable: boolean; store?: AnimStore }) {
+  const anim = store ?? defaultStore;
   const s = useSyncExternalStore(anim.subscribe, anim.get);
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<string | null>(null);

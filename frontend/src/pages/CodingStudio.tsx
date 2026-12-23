@@ -17,8 +17,8 @@ import type { CodingProject, CodingProjectIn, CodingProjectSummary, CompileOut, 
 import { BOARDS, type BoardId, getBoard, setBoard as setActiveBoard } from "@/lib/coding/boards";
 import { KEY_CHAR, STARTER_ROBOT, TOOLBOX_ROBOT, toArduino } from "@/lib/coding/blocks";
 import { animToolbox, jsonToAnimJs, toAnimJs } from "@/lib/coding/animBlocks";
-import { playSound, soundHook } from "@/lib/coding/animation";
-import { BACKDROPS, CHARACTERS, STARTER_ANIM, anim, backdropById, charById, input, keyName, runAnimation, type AnimProject, type AnimRun, type AnimTarget } from "@/lib/coding/animation";
+import { AnimStore, animRef, playSound } from "@/lib/coding/animation";
+import { BACKDROPS, CHARACTERS, STARTER_ANIM, backdropById, charById, input, keyName, runAnimation, type AnimProject, type AnimRun, type AnimTarget } from "@/lib/coding/animation";
 import { link, serialSupported } from "@/lib/coding/serial";
 import { flash } from "@/lib/coding/uploader";
 import { formatDate } from "@/lib/format";
@@ -29,12 +29,7 @@ import type { RoomMsg } from "@/lib/classroom/room";
 export type Mode = "animation" | "robot";
 type Editor = "block" | "text";
 type Conn = "none" | "monitor" | "busy";
-const playRemoteSound = (id: string) => {
-  const fn = soundHook.fn;
-  soundHook.fn = null; // don't bounce it back
-  playSound(id);
-  soundHook.fn = fn;
-};
+const playRemoteSound = (id: string) => void playSound(id);
 export const normMode = (m: string): Mode => (m === "robot" || m === "upload" ? "robot" : "animation");
 
 interface Bundle { anim: AnimProject; robot: object | null }
@@ -108,7 +103,9 @@ function Chooser({ onPick, canRobot, signedIn }: { onPick: (m: Mode, b?: BoardId
   );
 }
 
-export default function CodingStudio({ collab, locked = false, runBlocked = false }: { collab?: CollabBridge; locked?: boolean; runBlocked?: boolean }) {
+export default function CodingStudio({ collab, locked = false, runBlocked = false, allowRun = false }: { collab?: CollabBridge; locked?: boolean; runBlocked?: boolean; allowRun?: boolean }) {
+  // one stage store per studio, so several studios (mentor's view of 4 murid) can live on one page
+  const [anim] = useState(() => (collab ? new AnimStore() : animRef.current));
   const qc = useQueryClient();
   const { me } = useMe();
   const [params] = useSearchParams();
@@ -290,7 +287,7 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
     runRef.current = runAnimation(list, (m) => toast.error("Program error: " + m), () => {
       setRunning(false);
       collab?.send({ type: "run_state", running: false });
-    });
+    }, anim, (id) => collab?.send({ type: "anim_event", sound: id }));
   };
   useEffect(() => {
     if (!running && !remoteRunning) return;
@@ -531,7 +528,7 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
         setCode(s.code);
         setTargets(b.anim.targets);
         anim.loadFrom(b.anim);
-        setCurrent(s.current ?? "stage");
+        setCurrent(s.current ?? b.anim.targets.find((t) => t.kind === "sprite")?.id ?? "stage");
         setMode(normMode(s.mode));
         setEditorKey((k) => k + 1);
       } else if (m.type === "command") {
@@ -544,8 +541,12 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
 
   useEffect(() => {
     if (!collab || collab.role === "observer") return;
-    const t = setInterval(() => collab.send({ type: "save", project: { blocks_json: fns.current.bundle(), code: live.current.code, mode: live.current.mode ?? "animation", board: live.current.board, editor: live.current.editor } }), 8000);
-    return () => clearInterval(t);
+    const save = () => collab.send({ type: "save", project: { blocks_json: fns.current.bundle(), code: live.current.code, mode: live.current.mode ?? "animation", board: live.current.board, editor: live.current.editor } });
+    const t = setInterval(save, 8000);
+    return () => {
+      clearInterval(t);
+      save(); // keep the work when this studio is swapped out (tutorial / showcase / control)
+    };
   }, [collab]);
 
   useEffect(() => {
@@ -562,11 +563,9 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
       if (Date.now() - last > 50) push();
       else timer = window.setTimeout(push, 50);
     });
-    soundHook.fn = (id) => runRef.current && collab.send({ type: "anim_event", sound: id });
     return () => {
       off();
       window.clearTimeout(timer);
-      soundHook.fn = null;
     };
   }, [collab]);
   useEffect(() => {
@@ -581,9 +580,9 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
   if (mode === "robot" && !canRobot) return <Chooser onPick={(m, b) => pickMode(m, b)} canRobot={false} signedIn={!!me} />;
 
   const stageState = anim.get();
-  const noRun = readOnly || runBlocked;
+  const noRun = (readOnly && !allowRun) || runBlocked;
   return (
-    <div className={cn("flex flex-col bg-slate-100", !collab && "min-h-[calc(100vh-4rem)]")} data-testid="coding-studio">
+    <div className={cn("flex flex-col bg-slate-100", !collab && "min-h-[calc(100vh-4rem)]")} onPointerDownCapture={() => (animRef.current = anim)} data-testid="coding-studio">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
         {!collab && <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9 w-48 rounded-full font-semibold" data-testid="coding-project-name" aria-label="Project name" />}
         <div className={cn("flex flex-wrap items-center gap-2", readOnly && "pointer-events-none opacity-60")}>
@@ -659,7 +658,7 @@ export default function CodingStudio({ collab, locked = false, runBlocked = fals
         <div className="flex min-w-0 flex-col gap-3">
           {mode === "animation" ? (
             <>
-              <AnimStage running={running || remoteRunning} editable={!readOnly} onSpriteClick={(id) => (runRef.current ? runRef.current.fire("click:" + id) : collab?.send({ type: "anim_event", ev: "click:" + id }))} />
+              <AnimStage store={anim} running={running || remoteRunning} editable={!readOnly} onSpriteClick={(id) => (runRef.current ? runRef.current.fire("click:" + id) : collab?.send({ type: "anim_event", ev: "click:" + id }))} />
               <div className="rounded-2xl border-2 border-slate-200 bg-white p-3" data-testid="coding-sprite-panel">
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Sprites</p>
