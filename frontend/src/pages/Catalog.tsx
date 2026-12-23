@@ -13,7 +13,7 @@ const TYPES = [
   { v: "ebook", l: "Ebook" },
   { v: "video", l: "Video Tutorial" },
   { v: "hardware", l: "Hardware" },
-  { v: "class", l: "Kelas Privat" },
+  { v: "class", l: "1 Mentor 4 Murid" },
 ];
 const AGES = [
   { v: "", l: "Semua Usia" },

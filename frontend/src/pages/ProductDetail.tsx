@@ -117,7 +117,7 @@ export default function ProductDetail() {
                 <img src={p.cover_url} alt={p.title} className="aspect-video w-full object-cover" />
                 <div className="absolute inset-0 flex items-center justify-center bg-slate-900/40">
                   <span className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-slate-900">
-                    {p.type === "class" ? <Users className="h-4 w-4" /> : <Lock className="h-4 w-4" />} {p.type === "class" ? "Kelas privat 1:1 bersama Teacher" : "Pratinjau — konten terkunci"}
+                    {p.type === "class" ? <Users className="h-4 w-4" /> : <Lock className="h-4 w-4" />} {p.type === "class" ? "Kelas 1 Mentor 4 Murid bersama Mentor" : "Pratinjau — konten terkunci"}
                   </span>
                 </div>
               </div>
@@ -181,7 +181,7 @@ export default function ProductDetail() {
             </div>
             <ul className="mt-6 space-y-2 text-sm text-slate-600">
               <li>✔ Akses selamanya setelah pembelian</li>
-              <li>✔ Bisa dipelajari bersama teacher di Kelas Privat</li>
+              <li>✔ Bisa dipelajari bersama teacher di kelas 1 Mentor 4 Murid</li>
               <li>✔ Bayar dengan GoPay, OVO, DANA, atau kartu</li>
             </ul>
           </aside>

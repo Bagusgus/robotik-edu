@@ -5,14 +5,14 @@ import { apiGet } from "@/lib/api";
 import type { CodingProjectSummary, StudentProgress } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 
-/** Programs saved from the Coding Studio or a private class. */
+/** Programs saved from the Coding Studio or a 1 Mentor 4 Murid class. */
 export function SavedPrograms() {
   const { data, isLoading } = useQuery({ queryKey: ["projects"], queryFn: () => apiGet<CodingProjectSummary[]>("/projects") });
   return (
     <section className="rounded-3xl border-2 border-slate-200 bg-white p-5" data-testid="saved-programs">
       <h2 className="mb-3 text-xl font-bold">Program Tersimpan</h2>
       {isLoading ? <div className="h-16 animate-pulse rounded-xl bg-slate-100" /> : !data?.length ? (
-        <p className="text-sm text-slate-500" data-testid="saved-programs-empty">Belum ada program. Simpan dari Coding Studio atau Kelas Privat.</p>
+        <p className="text-sm text-slate-500" data-testid="saved-programs-empty">Belum ada program. Simpan dari Coding Studio atau 1 Mentor 4 Murid.</p>
       ) : (
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {data.map((p) => (
@@ -30,21 +30,21 @@ export function SavedPrograms() {
   );
 }
 
-/** Teacher/Admin: students in private classes with meeting progress and grades. */
+/** Teacher/Admin: students in 1 Mentor 4 Murid classes with meeting progress and grades. */
 export function StudentProgressList() {
   const { data, isLoading } = useQuery({ queryKey: ["teacher-students"], queryFn: () => apiGet<StudentProgress[]>("/teacher/students") });
   return (
     <section className="rounded-3xl border-2 border-slate-200 bg-white p-5" data-testid="student-progress">
-      <h2 className="mb-3 text-xl font-bold">Student Kelas Privat</h2>
+      <h2 className="mb-3 text-xl font-bold">Murid Kelas 1 Mentor 4 Murid</h2>
       {isLoading ? <div className="h-16 animate-pulse rounded-xl bg-slate-100" /> : !data?.length ? (
-        <p className="text-sm text-slate-500" data-testid="student-progress-empty">Belum ada Student di kelas privat.</p>
+        <p className="text-sm text-slate-500" data-testid="student-progress-empty">Belum ada Student di kelas 1 Mentor 4 Murid.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs uppercase text-slate-500"><th className="py-2">Student</th><th>Kelas</th><th>Progres</th><th>Rata-rata</th><th>Nilai per pertemuan</th></tr></thead>
             <tbody>
               {data.map((r) => (
-                <tr key={r.class_id} className="border-t" data-testid={`student-progress-row-${r.class_id}`}>
+                <tr key={`${r.class_id}-${r.student_id}`} className="border-t" data-testid={`student-progress-row-${r.class_id}-${r.student_id}`}>
                   <td className="py-2 font-semibold">{r.student_name}</td>
                   <td><Link to={`/kelas/${r.class_id}`} className="text-indigo-600 hover:underline">{r.class_title}</Link></td>
                   <td>{r.meetings_done}/{r.meetings_total}</td>

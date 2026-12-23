@@ -25,6 +25,7 @@ async def lifespan(app: FastAPI):
     app.state.arduino_task = asyncio.create_task(arduino.ensure_toolchain())  # first-boot download in background
     app.state.class_task = asyncio.create_task(classes.auto_end_loop())  # ends meetings when their duration is reached
     await move_retired_roles()
+    await classes.migrate_rooms()  # 1:1 classes -> "1 Mentor 4 Murid" rosters
     yield
     app.state.class_task.cancel()
     app.state.arduino_task.cancel()

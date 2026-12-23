@@ -48,7 +48,7 @@ function Rows({ rows, kind }: { rows: PersonClassStats[]; kind: "students" | "te
                       {r.classes.map((c) => (
                         <li key={c.id} className="flex flex-wrap items-center gap-2">
                           <Link to={`/kelas/${c.id}`} className="font-semibold text-indigo-600 hover:underline">{c.title}</Link>
-                          <span className="text-slate-500">· {kind === "students" ? `Teacher ${c.teacher_name}` : `Student ${c.student_name}`} · {STATUS_LABEL[c.status]} · {c.scheduled_at ? formatDate(c.scheduled_at) : "belum dijadwalkan"}</span>
+                          <span className="text-slate-500">· {kind === "students" ? `Mentor ${c.teacher_name}` : `Murid ${c.student_name}`} · {STATUS_LABEL[c.status]} · {c.scheduled_at ? formatDate(c.scheduled_at) : "belum dijadwalkan"}</span>
                         </li>
                       ))}
                     </ul>

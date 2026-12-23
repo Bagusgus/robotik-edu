@@ -36,8 +36,8 @@ export default function LearningRoom() {
   return (
     <div>
       <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
-        <h2 className="mb-3 text-xl font-bold" data-testid="learning-classes-title">Kelas Privat Saya</h2>
-        <ClassList classes={list.filter((c) => c.status !== "declined")} viewer="student" empty="Belum ada kelas. Beli atau ikuti kelas privat di Katalog." />
+        <h2 className="mb-3 text-xl font-bold" data-testid="learning-classes-title">Kelas 1 Mentor 4 Murid Saya</h2>
+        <ClassList classes={list.filter((c) => c.status !== "declined")} viewer="student" empty="Belum ada kelas. Beli atau ikuti kelas 1 Mentor 4 Murid di Katalog." />
       </section>
       <StudentDashboard />
     </div>

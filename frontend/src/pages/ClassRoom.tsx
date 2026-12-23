@@ -4,7 +4,7 @@ import { useMe } from "@/hooks/useMe";
 import { useAuth } from "@clerk/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, ClipboardCheck, Headphones, Lock, LockOpen, MessageCircle, Mic, MicOff, MonitorUp, PhoneOff, Play, Radio, Save, Send, Settings2, Square, Timer, Video, VideoOff, Volume2, X } from "lucide-react";
+import { ArrowLeft, Check, ClipboardCheck, Hand, Headphones, Lock, LockOpen, Megaphone, MessageCircle, Mic, MicOff, MonitorUp, PhoneOff, Play, Radio, Save, Send, Settings2, Square, Timer, UserRound, Video, VideoOff, Volume2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,13 +14,52 @@ import CodingStudio, { type CollabBridge } from "@/pages/CodingStudio";
 import { STATUS_LABEL, STATUS_STYLE } from "@/pages/Classes";
 import { apiGet, apiPatch, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { ClassSocket, MediaMesh, type RoomMsg } from "@/lib/classroom/room";
-import type { ClassDetail, ClassMessage, ClassSession, ClassStatus } from "@/lib/types";
+import { MAX_STUDENTS, type ClassDetail, type ClassMember, type ClassMessage, type ClassSession, type ClassStatus } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CriteriaPlanner, ensurePlan } from "@/components/ClassPlanning";
 
 type Peer = { peer_id: string; user_id: string; name: string; role: string };
-const ROLE_NAME: Record<string, string> = { teacher: "Teacher", student: "Student", observer: "Admin (pantau)" };
+const ROLE_NAME: Record<string, string> = { teacher: "Mentor", student: "Murid", observer: "Admin (pantau)" };
+type TalkState = { mode: "open" | "broadcast" | "private"; user_id: string; name: string };
+type HandEntry = { user_id: string; name: string; at: string };
+type Activity = { text: string; at: number };
+const OPEN_TALK: TalkState = { mode: "open", user_id: "", name: "" };
+const ACTIVITY: Record<string, (m: RoomMsg) => string | null> = {
+  blockly_event: () => "Mengedit blok program",
+  code: () => "Mengetik kode",
+  settings: () => "Mengubah mode / papan / sprite",
+  run_state: (m) => (m.running ? "Menjalankan program" : "Menghentikan program"),
+  anim_event: () => "Berinteraksi dengan animasi",
+};
+
+/** Who hears whom: broadcast = only the mentor speaks; private = mentor + one murid, the others stay among themselves. */
+function allowed(t: TalkState, from: { role: string; uid: string }, to: { role: string; uid: string }) {
+  if (from.role === "observer" || to.role === "observer") return true;
+  if (t.mode === "broadcast") return from.role === "teacher";
+  if (t.mode === "private") {
+    const inside = (p: { role: string; uid: string }) => p.role === "teacher" || p.uid === t.user_id;
+    return inside(from) === inside(to);
+  }
+  return true;
+}
+
+export const rosterOf = (c: { students?: ClassMember[]; student_id: string; student_name: string }): ClassMember[] =>
+  c.students?.length ? c.students : c.student_id ? [{ user_id: c.student_id, name: c.student_name }] : [];
+
+function HandQueue({ hands, helping, myId }: { hands: HandEntry[]; helping: string; myId: string }) {
+  if (!hands.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b bg-amber-50 px-4 py-2 text-sm" data-testid="hand-queue">
+      <span className="inline-flex items-center gap-1 font-bold text-amber-900"><Hand className="h-4 w-4" /> Antrian angkat tangan:</span>
+      {hands.map((h, i) => (
+        <span key={h.user_id} className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold", helping === h.user_id ? "bg-emerald-600 text-white" : h.user_id === myId ? "bg-amber-500 text-white" : "bg-white text-amber-900 ring-1 ring-amber-300")} data-testid={`hand-queue-item-${i + 1}`}>
+          {i + 1}. {h.user_id === myId ? "Anda" : h.name}{helping === h.user_id ? " · sedang ditangani" : ""}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function VideoEl({ stream, muted = false, className, testid }: { stream: MediaStream | null | undefined; muted?: boolean; className?: string; testid?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -92,11 +131,13 @@ function Countdown({ startedAt, minutes }: { startedAt: string; minutes: number 
 function SessionsDialog({ c, canGrade, open, onOpenChange }: { c: ClassDetail; canGrade: boolean; open: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
   const sessions = useQuery({ queryKey: ["class-sessions", c.id], queryFn: () => apiGet<ClassSession[]>(`/classes/${c.id}/sessions`), enabled: open });
-  const [draft, setDraft] = useState<Record<number, Record<string, number>>>({});
+  const [draft, setDraft] = useState<Record<string, Record<string, number>>>({});
+  const roster = rosterOf(c);
+  const [who, setWho] = useState(roster[0]?.user_id ?? "");
   const [settings, setSettings] = useState({ meetings_total: c.meetings_total, duration_min: c.duration_min });
   const [plan, setPlan] = useState<string[][]>(c.meeting_criteria ?? []);
   const grade = useMutation({
-    mutationFn: (s: ClassSession) => apiPut(`/classes/${c.id}/sessions/${s.no}/grade`, { scores: { ...s.scores, ...(draft[s.no] ?? {}) }, note: s.note }),
+    mutationFn: (s: ClassSession) => apiPut(`/classes/${c.id}/sessions/${s.no}/grade`, { student_id: who, scores: { ...(s.grades[who]?.scores ?? {}), ...(draft[`${s.no}|${who}`] ?? {}) }, note: s.grades[who]?.note ?? "" }),
     onSuccess: () => {
       toast.success("Nilai disimpan");
       qc.invalidateQueries({ queryKey: ["class-sessions", c.id] });
@@ -126,24 +167,34 @@ function SessionsDialog({ c, canGrade, open, onOpenChange }: { c: ClassDetail; c
             <Button size="sm" className="rounded-full sm:col-span-3 sm:justify-self-end" onClick={() => saveSettings.mutate()} data-testid="class-settings-save"><Settings2 className="mr-1 h-4 w-4" /> Simpan pengaturan</Button>
           </div>
         )}
+        {canGrade && roster.length > 1 && (
+          <div className="flex flex-wrap gap-2" data-testid="class-grade-student-tabs">
+            {roster.map((s) => (
+              <button key={s.user_id} type="button" onClick={() => setWho(s.user_id)} className={cn("rounded-full px-3 py-1 text-xs font-bold transition-colors", who === s.user_id ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200")} data-testid={`class-grade-student-${s.user_id}`}>{s.name}</button>
+            ))}
+          </div>
+        )}
         <div className="space-y-3">
           {sessions.data?.length === 0 && <p className="py-4 text-center text-sm text-slate-500" data-testid="class-sessions-empty">Belum ada pertemuan selesai.</p>}
-          {sessions.data?.map((s) => (
-            <div key={s.no} className="rounded-2xl border-2 border-slate-200 p-3" data-testid={`class-session-${s.no}`}>
+          {sessions.data?.map((s) => {
+            const g = canGrade ? s.grades[who] : Object.values(s.grades)[0];
+            return (
+            <div key={`${s.no}-${who}`} className="rounded-2xl border-2 border-slate-200 p-3" data-testid={`class-session-${s.no}`}>
               <div className="flex items-center justify-between">
                 <p className="font-bold">Pertemuan {s.no}</p>
-                <p className="text-xs text-slate-500">{formatDate(s.started_at)} · Rata-rata: <b data-testid={`class-session-avg-${s.no}`}>{s.average ?? "-"}</b></p>
+                <p className="text-xs text-slate-500">{formatDate(s.started_at)} · {canGrade ? `${roster.find((r) => r.user_id === who)?.name ?? "Murid"} · ` : ""}Rata-rata: <b data-testid={`class-session-avg-${s.no}`}>{g?.average ?? "-"}</b></p>
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-3">
                 {(s.criteria.length ? s.criteria : ["Nilai"]).map((k) => (
                   <label key={k} className="grid gap-1 text-xs font-semibold text-slate-600">{k}
-                    <Input type="number" min={0} max={100} disabled={!canGrade} defaultValue={s.scores[k] ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [s.no]: { ...(d[s.no] ?? {}), [k]: Number(e.target.value) } }))} data-testid={`class-score-${s.no}-${k}`} />
+                    <Input type="number" min={0} max={100} disabled={!canGrade} defaultValue={g?.scores[k] ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [`${s.no}|${who}`]: { ...(d[`${s.no}|${who}`] ?? {}), [k]: Number(e.target.value) } }))} data-testid={`class-score-${s.no}-${k}`} />
                   </label>
                 ))}
               </div>
-              {canGrade && <Button size="sm" variant="outline" className="mt-2 rounded-full" onClick={() => grade.mutate(s)} data-testid={`class-grade-save-${s.no}`}>Simpan nilai</Button>}
+              {canGrade && <Button size="sm" variant="outline" className="mt-2 rounded-full" onClick={() => grade.mutate(s)} disabled={!who} data-testid={`class-grade-save-${s.no}`}>Simpan nilai</Button>}
             </div>
-          ))}
+            );
+          })}
         </div>
       </DialogContent>
     </Dialog>
@@ -168,17 +219,38 @@ export default function ClassRoom() {
   const [remoteScreen, setRemoteScreen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [big, setBig] = useState<string | null>(null);
+  const [talk, setTalk] = useState<TalkState>(OPEN_TALK);
+  const [hands, setHands] = useState<HandEntry[]>([]);
+  const [helping, setHelping] = useState("");
+  const [activity, setActivity] = useState<Record<string, Activity>>({});
   const [, bump] = useState(0);
   const meshRef = useRef<MediaMesh | null>(null);
   const peerRef = useRef("");
+  const peersRef = useRef<Peer[]>([]);
+  const hands_len = useRef(0);
+  const roleRef = useRef<string | null>(null);
+  const uidRef = useRef(userId ?? "");
+  uidRef.current = userId ?? "";
+  peersRef.current = peers;
+  roleRef.current = role;
 
   useEffect(() => {
     let cancelled = false;
     const s = new ClassSocket();
     const mesh = new MediaMesh(s.send, () => bump((n) => n + 1));
     meshRef.current = mesh;
+    const note = (uid: string, text: string) => uid && setActivity((a) => ({ ...a, [uid]: { text, at: Date.now() } }));
     s.subscribe((m: RoomMsg) => {
+      const act = ACTIVITY[m.type];
+      if (act && m.from) {
+        const p = peersRef.current.find((x) => x.peer_id === m.from);
+        const text = act(m);
+        if (p?.role === "student" && text) note(p.user_id, text);
+      }
       if (m.type === "welcome") {
+        setTalk(m.talk ?? OPEN_TALK);
+        setHands(m.queue ?? []);
+        setHelping(m.helping ?? "");
         setRole(m.role);
         setStatus(m.status);
         setPeers(m.peers);
@@ -196,9 +268,31 @@ export default function ClassRoom() {
         if (m.status !== "active") {
           mesh.stop();
           setRemoteScreen(false);
+          setTalk(OPEN_TALK);
+          setHands([]);
+          setHelping("");
           if (m.reason === "timeout") toast.info("Waktu pertemuan habis — kelas berakhir otomatis.");
         }
-      } else if (m.type === "chat") setLive((l) => (l.some((x) => x.id === m.message.id) ? l : [...l, m.message]));
+      } else if (m.type === "chat") {
+        setLive((l) => (l.some((x) => x.id === m.message.id) ? l : [...l, m.message]));
+        if (m.message.author_role === "student") note(m.message.user_id, "Mengirim chat");
+      } else if (m.type === "talk") {
+        const t = { mode: m.mode, user_id: m.user_id, name: m.name } as TalkState;
+        setTalk(t);
+        if (roleRef.current === "student") {
+          if (t.mode === "broadcast") toast.info("Mentor sedang broadcast ke semua murid");
+          else if (t.mode === "private" && t.user_id === uidRef.current) toast.info("Mentor mengajak Anda bicara private");
+          else if (t.mode === "private") toast.info(`Mentor sedang berbicara private dengan ${t.name}`);
+          else toast.info("Mentor kembali ke diskusi kelas");
+        }
+      } else if (m.type === "hands") {
+        const q = (m.queue ?? []) as HandEntry[];
+        if (roleRef.current === "teacher" && q.length > hands_len.current) toast.info(`${q[q.length - 1].name} angkat tangan (urutan ${q.length})`);
+        hands_len.current = q.length;
+        setHands(q);
+        setHelping(m.helping ?? "");
+        q.forEach((h) => note(h.user_id, "Angkat tangan"));
+      } else if (m.type === "roster") qc.invalidateQueries({ queryKey: ["class", id] });
       else if (m.type === "voice_hello") void mesh.onHello(m.from);
       else if (m.type === "voice_bye") mesh.drop(m.from);
       else if (m.type === "signal") void mesh.onSignal(m.from, peerRef.current, m.data);
@@ -233,6 +327,20 @@ export default function ClassRoom() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket, role, studioRole, !!project]);
 
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || !role) return;
+    const self = { role, uid: userId ?? "" };
+    const who = (pid: string) => {
+      const p = peers.find((x) => x.peer_id === pid);
+      return p ? { role: p.role, uid: p.user_id } : null;
+    };
+    mesh.setPolicy(
+      (pid) => { const p = who(pid); return !p || allowed(talk, self, p); },
+      (pid) => { const p = who(pid); return !p || allowed(talk, p, self); },
+    );
+  }, [talk, peers, role, userId]);
+
   const transition = useMutation({
     mutationFn: (action: "start" | "end") => apiPost(`/classes/${id}/${action}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["class", id] }),
@@ -240,7 +348,7 @@ export default function ClassRoom() {
   });
   const saveProgram = useMutation({
     mutationFn: (name: string) => apiPost(`/classes/${id}/save-program`, { name }),
-    onSuccess: () => toast.success("Program disimpan ke Studio Teacher & Student"),
+    onSuccess: () => toast.success("Program disimpan ke Studio Mentor & semua Murid"),
     onError: (e) => toast.error(errorMessage(e)),
   });
 
@@ -265,7 +373,14 @@ export default function ClassRoom() {
 
   const messages = [...(history.data ?? []), ...live.filter((m) => !history.data?.some((h) => h.id === m.id))];
   const c = detail.data;
-  const chatTitle = !c ? "Chat" : role === "student" ? `Chat dengan ${c.teacher_name} (Teacher)` : role === "teacher" ? `Chat dengan ${c.student_name} (Student)` : "Chat kelas (pantau)";
+  const chatTitle = !c ? "Chat" : role === "observer" ? "Chat kelas (pantau)" : `Chat kelas · Mentor ${c.teacher_name} & ${rosterOf(c).length} Murid`;
+  const roster = c ? rosterOf(c) : [];
+  const myHand = hands.findIndex((h) => h.user_id === userId);
+  const setTalkMode = (mode: TalkState["mode"], uid = "") => {
+    if (mode !== "open" && mesh && !mesh.active) void join();
+    else if (mode !== "open" && mesh && !mesh.micOn) media(() => mesh.setMic(true), "Mikrofon tidak bisa diakses");
+    socket?.send({ type: "talk", mode, user_id: uid });
+  };
   const teacherPeer = peers.find((p) => p.role === "teacher");
   const screenStream = teacherPeer ? mesh?.peers.get(teacherPeer.peer_id)?.streams.screen : undefined;
   const showScreen = role !== "teacher" && remoteScreen && effStatus === "active";
@@ -279,7 +394,7 @@ export default function ClassRoom() {
         <Link to="/kelas" className="text-slate-500 hover:text-slate-900" data-testid="classroom-back" aria-label="Kembali"><ArrowLeft className="h-5 w-5" /></Link>
         <div className="min-w-0">
           <p className="truncate font-bold text-slate-900" data-testid="classroom-title">{c?.title ?? "Memuat kelas..."}</p>
-          {c && <p className="text-xs text-slate-500">Teacher {c.teacher_name} · Student {c.student_name} · {formatDate(c.scheduled_at)}</p>}
+          {c && <p className="text-xs text-slate-500" data-testid="classroom-people">Mentor {c.teacher_name} · Murid ({roster.length}/{MAX_STUDENTS}): {roster.map((r) => r.name).join(", ")} · {formatDate(c.scheduled_at)}</p>}
         </div>
         {effStatus && (
           <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold", STATUS_STYLE[effStatus])} data-testid="classroom-status">
@@ -296,7 +411,7 @@ export default function ClassRoom() {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {role === "teacher" && effStatus === "active" && (
             <Button size="sm" variant={locked ? "default" : "outline"} className="rounded-full" onClick={() => socket?.send({ type: "lock", locked: !locked })} data-testid="class-lock-toggle">
-              {locked ? <Lock className="mr-1 h-4 w-4" /> : <LockOpen className="mr-1 h-4 w-4" />} {locked ? "Student hanya memantau" : "Kunci kontrol Student"}
+              {locked ? <Lock className="mr-1 h-4 w-4" /> : <LockOpen className="mr-1 h-4 w-4" />} {locked ? "Murid hanya memantau" : "Kunci kontrol Murid"}
             </Button>
           )}
           {(role === "teacher" || role === "student") && (
@@ -315,10 +430,60 @@ export default function ClassRoom() {
 
       {effStatus && effStatus !== "active" && (
         <div className="bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="classroom-inactive-note">
-          {effStatus === "scheduled" ? (role === "teacher" ? "Klik 'Mulai Pertemuan' untuk mengaktifkan suara, kamera, chat, dan edit bersama. Program pertemuan sebelumnya dilanjutkan." : "Menunggu teacher memulai pertemuan.") : "Semua pertemuan selesai — Coding Studio hanya bisa dilihat."}
+          {effStatus === "scheduled" ? (role === "teacher" ? "Klik 'Mulai Pertemuan' untuk mengaktifkan suara, kamera, chat, dan edit bersama. Program pertemuan sebelumnya dilanjutkan." : "Menunggu mentor memulai pertemuan.") : "Semua pertemuan selesai — Coding Studio hanya bisa dilihat."}
         </div>
       )}
-      {studentLocked && effStatus === "active" && <div className="bg-indigo-50 px-4 py-2 text-sm text-indigo-900" data-testid="classroom-locked-note">Teacher sedang mengendalikan program — Anda bisa memantau.</div>}
+      {studentLocked && effStatus === "active" && <div className="bg-indigo-50 px-4 py-2 text-sm text-indigo-900" data-testid="classroom-locked-note">Mentor sedang mengendalikan program — Anda bisa memantau.</div>}
+      {effStatus === "active" && talk.mode !== "open" && (
+        <div className={cn("flex flex-wrap items-center gap-2 px-4 py-2 text-sm font-semibold", talk.mode === "broadcast" ? "bg-orange-100 text-orange-900" : "bg-violet-100 text-violet-900")} data-testid="talk-banner">
+          {talk.mode === "broadcast" ? <Megaphone className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+          <span data-testid="talk-banner-text">
+            {talk.mode === "broadcast"
+              ? role === "teacher" ? "Broadcast aktif — Anda berbicara ke semua murid (mikrofon murid tidak diteruskan)." : "Mentor sedang broadcast ke semua murid."
+              : role === "teacher" ? `Bicara private dengan ${talk.name} — murid lain tidak mendengar.`
+                : talk.user_id === userId ? "Anda sedang berbicara private dengan Mentor." : `Mentor sedang berbicara private dengan ${talk.name}.`}
+          </span>
+          {role === "teacher" && <Button size="sm" variant="outline" className="ml-auto h-7 rounded-full bg-white" onClick={() => setTalkMode("open")} data-testid="talk-open-button">Kembali ke diskusi</Button>}
+        </div>
+      )}
+      {effStatus === "active" && <HandQueue hands={hands} helping={helping} myId={userId ?? ""} />}
+      {effStatus === "active" && role !== "student" && roster.length > 0 && (
+        <div className="grid gap-2 border-b bg-slate-50 px-3 py-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="classroom-roster-panel">
+          {roster.map((s) => {
+            const online = peers.find((p) => p.user_id === s.user_id && p.role === "student");
+            const rp = online ? mesh?.peers.get(online.peer_id) : undefined;
+            const pos = hands.findIndex((h) => h.user_id === s.user_id);
+            const act = activity[s.user_id];
+            const priv = talk.mode === "private" && talk.user_id === s.user_id;
+            return (
+              <div key={s.user_id} className={cn("rounded-2xl border-2 bg-white p-2.5 transition-colors", priv ? "border-violet-500" : helping === s.user_id ? "border-emerald-500" : "border-slate-200")} data-testid={`roster-card-${s.user_id}`}>
+                <div className="flex items-center gap-2">
+                  <span className={cn("h-2 w-2 shrink-0 rounded-full", online ? "bg-emerald-500" : "bg-slate-300")} title={online ? "Online" : "Offline"} />
+                  <p className="min-w-0 flex-1 truncate text-sm font-bold">{s.name}</p>
+                  {rp && (rp.remote.mic ? <Mic className="h-3.5 w-3.5 text-emerald-600" /> : <MicOff className="h-3.5 w-3.5 text-rose-500" />)}
+                  {pos >= 0 && <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-400 px-1.5 text-[11px] font-extrabold text-amber-950" data-testid={`roster-hand-${s.user_id}`}><Hand className="h-3 w-3" />{pos + 1}</span>}
+                </div>
+                <p className="mt-1 truncate text-[11px] text-slate-500" data-testid={`roster-activity-${s.user_id}`}>
+                  {act ? `${act.text} · ${new Date(act.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : online ? "Online — belum ada aktivitas" : "Belum masuk kelas"}
+                </p>
+                {role === "teacher" && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    <button type="button" disabled={!online} onClick={() => setTalkMode(priv ? "open" : "private", s.user_id)} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors disabled:opacity-40", priv ? "bg-violet-600 text-white" : "bg-violet-50 text-violet-700 hover:bg-violet-100")} data-testid={`talk-private-${s.user_id}`}>
+                      <UserRound className="h-3 w-3" /> {priv ? "Akhiri private" : "Bicara private"}
+                    </button>
+                    {pos >= 0 && helping !== s.user_id && (
+                      <button type="button" onClick={() => socket?.send({ type: "hand_help", user_id: s.user_id })} className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100" data-testid={`hand-help-${s.user_id}`}>Tangani</button>
+                    )}
+                    {pos >= 0 && (
+                      <button type="button" onClick={() => socket?.send({ type: "hand_done", user_id: s.user_id })} className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-200" data-testid={`hand-done-${s.user_id}`}><Check className="h-3 w-3" /> Selesai</button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
       {sharing && <div className="bg-emerald-50 px-4 py-2 text-sm text-emerald-900" data-testid="classroom-sharing-note">Anda sedang membagikan layar. Program dinonaktifkan sampai berbagi layar dihentikan.</div>}
 
       {remotes.length > 0 || mesh?.camOn ? (
@@ -336,7 +501,7 @@ export default function ClassRoom() {
               <div key={p.peer_id} className={cn("relative h-24 w-32 shrink-0 overflow-hidden rounded-xl bg-slate-800", rp?.remote.cam && "cursor-zoom-in")} onClick={() => rp?.remote.cam && setBig(p.peer_id)} data-testid={`classroom-tile-${p.role}`}>
                 {rp?.remote.cam ? <VideoEl stream={rp.streams.cam} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-2xl font-extrabold text-slate-500">{p.name.slice(0, 1)}</div>}
                 <span className="absolute bottom-1 left-1 flex items-center gap-1 rounded bg-black/60 px-1 text-[10px] text-white">
-                  {rp?.remote.mic ? <Mic className="h-3 w-3 text-emerald-400" /> : <MicOff className="h-3 w-3 text-rose-400" />} {p.name} ({ROLE_NAME[p.role] ?? p.role})
+                  {rp?.remote.mic && mesh?.hears(p.peer_id) ? <Mic className="h-3 w-3 text-emerald-400" /> : <MicOff className="h-3 w-3 text-rose-400" />} {p.name} ({ROLE_NAME[p.role] ?? p.role})
                 </span>
                 {rp && <span className={cn("absolute right-1 top-1 h-2 w-2 rounded-full", rp.state === "connected" ? "bg-emerald-400" : "bg-amber-400")} title={rp.state} />}
                 {canMute && (
@@ -368,7 +533,7 @@ export default function ClassRoom() {
         {showScreen && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950 p-3" data-testid="classroom-screen-share">
             <VideoEl stream={screenStream} className="max-h-full w-full rounded-xl object-contain" />
-            <span className="absolute left-4 top-4 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">Layar Teacher</span>
+            <span className="absolute left-4 top-4 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">Layar Mentor</span>
           </div>
         )}
         {bridge ? (
@@ -380,6 +545,16 @@ export default function ClassRoom() {
 
       {effStatus === "active" && (
         <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-center gap-3 border-t border-slate-800 bg-slate-900/95 px-4 py-3 backdrop-blur" data-testid="classroom-media-bar">
+          {role === "teacher" && (
+            <Button className={cn("rounded-full px-5 transition-colors", talk.mode === "broadcast" ? "bg-orange-500 hover:bg-orange-600" : "bg-slate-700 hover:bg-slate-600")} onClick={() => setTalkMode(talk.mode === "broadcast" ? "open" : "broadcast")} data-testid="broadcast-button">
+              <Megaphone className="mr-2 h-4 w-4" /> {talk.mode === "broadcast" ? "Hentikan Broadcast" : "Broadcast ke 4 Murid"}
+            </Button>
+          )}
+          {role === "student" && (
+            <Button className={cn("rounded-full px-5 transition-colors", myHand >= 0 ? "bg-amber-500 text-amber-950 hover:bg-amber-400" : "bg-slate-700 hover:bg-slate-600")} onClick={() => socket?.send({ type: "hand", up: myHand < 0 })} data-testid="raise-hand-button">
+              <Hand className="mr-2 h-4 w-4" /> {myHand >= 0 ? `Turunkan tangan (urutan ${myHand + 1})` : "Angkat Tangan"}
+            </Button>
+          )}
           {!mesh?.active ? (
             <Button className="rounded-full bg-emerald-600 px-6 hover:bg-emerald-700" onClick={() => void join()} data-testid="voice-join-button">
               {role === "observer" ? <Headphones className="mr-2 h-4 w-4" /> : <Mic className="mr-2 h-4 w-4" />} {role === "observer" ? "Dengarkan kelas" : "Gabung audio & video"}

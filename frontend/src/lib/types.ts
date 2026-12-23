@@ -190,8 +190,20 @@ export interface ToolchainStatus {
   error: string;
 }
 
-// Private classes — mirrors backend/routers/classes.py
+// "1 Mentor 4 Murid" room classes — mirrors backend/routers/classes.py
 export type ClassStatus = "requested" | "scheduled" | "active" | "ended" | "declined";
+export const MAX_STUDENTS = 4;
+
+export interface ClassMember {
+  user_id: string;
+  name: string;
+}
+
+export interface StudentGrade {
+  scores: Record<string, number>;
+  note: string;
+  average: number | null;
+}
 
 export interface Classroom {
   id: string;
@@ -201,6 +213,8 @@ export interface Classroom {
   teacher_name: string;
   student_id: string;
   student_name: string;
+  students: ClassMember[];
+  student_ids: string[];
   scheduled_at: string;
   status: ClassStatus;
   created_by: string;
@@ -220,8 +234,7 @@ export interface ClassSession {
   no: number;
   started_at: string;
   ended_at: string;
-  scores: Record<string, number>;
-  note: string;
+  grades: Record<string, StudentGrade>;
   average: number | null;
   criteria: string[];
 }

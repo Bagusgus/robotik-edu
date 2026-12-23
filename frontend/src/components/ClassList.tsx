@@ -21,7 +21,7 @@ export function googleCalendarUrl(c: Classroom) {
     action: "TEMPLATE",
     text: `RoboEdu: ${c.title}`,
     dates: `${gcal(start.toISOString())}/${gcal(end.toISOString())}`,
-    details: `Kelas privat 1:1 dengan ${c.student_name}. Buka: ${window.location.origin}/kelas/${c.id}`,
+    details: `Kelas 1 Mentor 4 Murid bersama ${c.student_name}. Buka: ${window.location.origin}/kelas/${c.id}`,
   });
   return `https://calendar.google.com/calendar/render?${q.toString()}`;
 }
@@ -59,7 +59,7 @@ export default function ClassList({ classes, viewer, empty }: { classes: Classro
             <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold", STATUS_STYLE[c.status])}>{STATUS_LABEL[c.status]}</span>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            {viewer === "student" ? `Teacher: ${c.teacher_name}` : `Student: ${c.student_name}`} · {c.scheduled_at ? formatDate(c.scheduled_at) : "Belum dijadwalkan"}
+            {viewer === "student" ? `Mentor: ${c.teacher_name}` : `Murid (${c.student_ids?.length ?? 1}/4): ${c.student_name}`} · {c.scheduled_at ? formatDate(c.scheduled_at) : "Belum dijadwalkan"}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {(c.status === "active" || c.status === "scheduled") && (
@@ -69,7 +69,7 @@ export default function ClassList({ classes, viewer, empty }: { classes: Classro
             )}
             {c.status === "active" && (
               <Link to={`/kelas/${c.id}?chat=1`} className={cn(buttonVariants({ size: "sm", variant: "outline" }), "rounded-full")} data-testid={`class-item-chat-${c.id}`}>
-                <MessageCircle className="mr-1 h-4 w-4" /> Chat {viewer === "student" ? "Teacher" : "Student"}
+                <MessageCircle className="mr-1 h-4 w-4" /> Chat Kelas
               </Link>
             )}
             {viewer === "teacher" && c.status === "scheduled" && c.scheduled_at && (

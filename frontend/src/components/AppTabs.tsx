@@ -14,7 +14,7 @@ const ITEMS: Item[] = [
   { path: "/katalog?type=ebook", label: "Ebook", icon: <BookOpen className="h-4 w-4" /> },
   { path: "/coding", label: "Coding Studio", icon: <Code2 className="h-4 w-4" /> },
   { path: "/belajar", label: "Ruang Belajar", icon: <GraduationCap className="h-4 w-4" />, roles: ["siswa", "guru", "admin"] },
-  { path: "/kelas", label: "Kelas Privat", icon: <School className="h-4 w-4" />, roles: ["siswa", "guru", "admin"] },
+  { path: "/kelas", label: "1 Mentor 4 Murid", icon: <School className="h-4 w-4" />, roles: ["siswa", "guru", "admin"] },
   { path: "/guru", label: "Studio Teacher", icon: <Wrench className="h-4 w-4" />, roles: ["guru", "admin"] },
   { path: "/pesan", label: "Pesan", icon: <MessageSquare className="h-4 w-4" />, roles: ["siswa", "guru", "admin"] },
   { path: "/keranjang", label: "Keranjang", icon: <ShoppingCart className="h-4 w-4" />, roles: ["siswa"] },
@@ -81,7 +81,7 @@ export function NewTabButton() {
   );
 }
 
-/** Wraps Coding Studio / Private Class routes: blocks the page if the other one is open in another tab. */
+/** Wraps Coding Studio / 1 Mentor 4 Murid routes: blocks the page if the other one is open in another tab. */
 export function ExclusiveGuard({ children }: { children: React.ReactNode }) {
   const loc = useLocation();
   const { exclusiveElsewhere, activate, claim } = useTabs();

@@ -32,7 +32,7 @@ export default function TeacherStudio() {
       ) : (
         <section>
           <h2 className="mb-3 text-xl font-bold">Jadwal Mengajar Mendatang</h2>
-          <ClassList classes={upcoming} viewer="teacher" empty="Belum ada jadwal. Kelas muncul saat Student membeli/ikut kelas privat Anda." />
+          <ClassList classes={upcoming} viewer="teacher" empty="Belum ada jadwal. Kelas muncul saat Student membeli/ikut kelas 1 Mentor 4 Murid Anda." />
         </section>
       )}
       <StudentProgressList />

@@ -32,10 +32,10 @@ PRODUCTS = [
      "Kumpulan lembar kerja gratis: teka-teki logika, mewarnai rangkaian, dan eksperimen sains di rumah."),
     ("seed-8", "Persiapan Lomba Robotik Nasional", "video", "14-18", 250000, "workshop",
      "Strategi, desain mekanik, tuning PID, dan manajemen tim untuk menghadapi kompetisi robotik tingkat nasional."),
-    ("seed-9", "Kelas Privat Coba Gratis: Robot Pertama", "class", "5-8", 0, "mascot",
-     "Sesi privat 1:1 gratis 45 menit bersama Teacher: kenalan dengan Coding Studio dan menyalakan LED pertama."),
-    ("seed-10", "Kelas Privat Arduino 1:1 (4 sesi)", "class", "9-13", 300000, "coder",
-     "Belajar langsung 1:1 dengan Teacher lewat suara dan Coding Studio bersama: sensor, servo, dan proyek robot mini."),
+    ("seed-9", "1 Mentor 4 Murid Coba Gratis: Robot Pertama", "class", "5-8", 0, "mascot",
+     "Sesi gratis 45 menit, 1 Mentor bersama maksimal 4 Murid: kenalan dengan Coding Studio dan menyalakan LED pertama."),
+    ("seed-10", "1 Mentor 4 Murid: Arduino (4 sesi)", "class", "9-13", 300000, "coder",
+     "Belajar langsung dalam kelas 1 Mentor 4 Murid lewat suara dan Coding Studio bersama: sensor, servo, dan proyek robot mini."),
 ]
 
 

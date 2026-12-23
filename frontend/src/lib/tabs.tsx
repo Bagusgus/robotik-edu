@@ -1,4 +1,4 @@
-// In-app tabs (one browser window). Coding Studio and a Private Class room are mutually exclusive:
+// In-app tabs (one browser window). Coding Studio and a 1 Mentor 4 Murid room are mutually exclusive:
 // only one of them may be open across all tabs (and across browser windows via a localStorage heartbeat).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -11,9 +11,9 @@ interface Ctx {
   open: (path: string) => void;
   activate: (id: string) => void;
   close: (id: string) => void;
-  /** another tab that holds Coding Studio / Private Class, if any */
+  /** another tab that holds Coding Studio / 1 Mentor 4 Murid, if any */
   exclusiveElsewhere: (path: string) => AppTab | null;
-  /** tab currently holding Coding Studio / Private Class */
+  /** tab currently holding Coding Studio / 1 Mentor 4 Murid */
   holder: AppTab | null;
   claim: () => void;
 }
@@ -24,19 +24,19 @@ const WIN = Math.random().toString(36).slice(2);
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 export const isExclusive = (path: string) => /^\/coding(\?|$)/.test(path) || /^\/kelas\/[^/?]+/.test(path);
-export const exclusiveName = (path: string) => (path.startsWith("/coding") ? "Coding Studio" : "Kelas Privat");
+export const exclusiveName = (path: string) => (path.startsWith("/coding") ? "Coding Studio" : "1 Mentor 4 Murid");
 
 export function pageTitle(path: string): string {
   const p = path.split("?")[0];
   const q = new URLSearchParams(path.split("?")[1] ?? "");
   if (p === "/katalog") return q.get("type") === "ebook" ? "Ebook" : q.get("type") === "video" ? "Modul Video" : q.get("type") === "class" ? "Katalog Kelas" : "Katalog";
   const map: Record<string, string> = {
-    "/": "Beranda", "/coding": "Coding Studio", "/belajar": "Ruang Belajar", "/kelas": "Kelas Privat", "/guru": "Studio Teacher",
+    "/": "Beranda", "/coding": "Coding Studio", "/belajar": "Ruang Belajar", "/kelas": "1 Mentor 4 Murid", "/guru": "Studio Teacher",
     "/guru/tulis": "Tulis Materi", "/pesan": "Pesan", "/admin": "Admin", "/keranjang": "Keranjang", "/profil": "Profil",
     "/selamat-datang": "Selamat Datang", "/dashboard": "Dashboard", "/transparansi": "Transparansi", "/pembayaran/sukses": "Pembayaran",
   };
   if (map[p]) return map[p];
-  if (p.startsWith("/kelas/")) return "Kelas Privat (Live)";
+  if (p.startsWith("/kelas/")) return "1 Mentor 4 Murid (Live)";
   if (p.startsWith("/produk/")) return "Detail Materi";
   if (p.startsWith("/event/")) return "Event";
   if (p.startsWith("/guru/tulis/")) return "Edit Materi";

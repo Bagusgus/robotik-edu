@@ -62,7 +62,7 @@ async def class_stats(_: dict = Depends(require_real_admin)):
     people = {p["user_id"]: p for p in await db.users.find({"role": {"$in": ["guru", "siswa"]}}, {"_id": 0}).to_list(5000)}
     out = {"students": [], "teachers": []}
     for uid, p in people.items():
-        mine = [c for c in classes if uid in (c["teacher_id"], c["student_id"])]
+        mine = [c for c in classes if uid == c["teacher_id"] or uid in (c.get("student_ids") or [c.get("student_id")])]
         row = {"user_id": uid, "name": p.get("name") or "Pengguna", "email": p.get("email", ""), "region": p.get("region", ""),
                "total": len(mine), "active": sum(c["status"] == "active" for c in mine),
                "scheduled": sum(c["status"] == "scheduled" for c in mine), "classes": mine}

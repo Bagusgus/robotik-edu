@@ -3,7 +3,7 @@ import { CriteriaPlanner, SlotPicker, ensurePlan } from "@/components/ClassPlann
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarPlus, Check, Eye, Radio, Video, X } from "lucide-react";
+import { CalendarPlus, Check, Eye, Radio, UsersRound, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,8 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMe } from "@/hooks/useMe";
-import { apiGet, apiPost, errorMessage } from "@/lib/api";
-import type { ClassStatus, Classroom, Person } from "@/lib/types";
+import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
+import { MAX_STUDENTS, type ClassStatus, type Classroom, type Person } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -52,13 +52,67 @@ function PersonSelect({ role, value, onChange, testid }: { role: "guru" | "siswa
   );
 }
 
+/** Picks 1-4 murid for a "1 Mentor 4 Murid" room. */
+export function StudentsPicker({ value, onChange, testid }: { value: string[]; onChange: (v: string[]) => void; testid: string }) {
+  const { data } = useQuery({ queryKey: ["directory", "siswa"], queryFn: () => apiGet<Person[]>("/directory?role=siswa") });
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : value.length >= MAX_STUDENTS ? value : [...value, id]);
+  return (
+    <div className="grid gap-1.5" data-testid={testid}>
+      <p className="text-xs font-semibold text-slate-500" data-testid={`${testid}-count`}>{value.length}/{MAX_STUDENTS} murid dipilih</p>
+      <div className="max-h-44 space-y-1 overflow-y-auto rounded-2xl border-2 border-slate-200 p-2">
+        {data?.length === 0 && <p className="p-2 text-sm text-slate-500">Belum ada murid.</p>}
+        {data?.map((p) => {
+          const on = value.includes(p.user_id);
+          const full = !on && value.length >= MAX_STUDENTS;
+          return (
+            <label key={p.user_id} className={cn("flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-sm transition-colors", on ? "bg-indigo-50 font-semibold text-indigo-900" : "hover:bg-slate-50", full && "cursor-not-allowed opacity-50")}>
+              <input type="checkbox" checked={on} disabled={full} onChange={() => toggle(p.user_id)} className="h-4 w-4 accent-indigo-600" data-testid={`${testid}-option-${p.user_id}`} />
+              {p.name}{p.email ? <span className="text-xs text-slate-500">· {p.email}</span> : null}
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function RosterDialog({ c, onOpenChange }: { c: Classroom; onOpenChange: (v: boolean) => void }) {
+  const qc = useQueryClient();
+  const [ids, setIds] = useState<string[]>(c.student_ids?.length ? c.student_ids : [c.student_id].filter(Boolean));
+  const save = useMutation({
+    mutationFn: () => apiPut<Classroom>(`/classes/${c.id}/students`, { student_ids: ids }),
+    onSuccess: () => {
+      toast.success("Daftar murid disimpan");
+      qc.invalidateQueries({ queryKey: ["classes"] });
+      qc.invalidateQueries({ queryKey: ["class", c.id] });
+      onOpenChange(false);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md" data-testid="class-roster-dialog">
+        <DialogHeader>
+          <DialogTitle>Murid di "{c.title}"</DialogTitle>
+          <DialogDescription>1 Mentor dengan maksimal {MAX_STUDENTS} murid dalam satu kelas.</DialogDescription>
+        </DialogHeader>
+        <StudentsPicker value={ids} onChange={setIds} testid="class-roster-picker" />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
+          <Button disabled={!ids.length || save.isPending} onClick={() => save.mutate()} data-testid="class-roster-save">Simpan</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChange: (v: boolean) => void; role: string }) {
   const qc = useQueryClient();
-  const [title, setTitle] = useState("Kelas Robotik Privat");
+  const [title, setTitle] = useState("Kelas Robotik 1 Mentor 4 Murid");
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
   const [teacher, setTeacher] = useState("");
-  const [student, setStudent] = useState("");
+  const [students, setStudents] = useState<string[]>([]);
   const [meetings, setMeetings] = useState(4);
   const [duration, setDuration] = useState(60);
   const [plan, setPlan] = useState<string[][]>([]);
@@ -67,7 +121,7 @@ function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChang
       apiPost<Classroom>("/classes", {
         title, note, scheduled_at: when, meetings_total: meetings, duration_min: duration,
         meeting_criteria: ensurePlan(meetings, plan).map((r) => r.map((x) => x.trim()).filter(Boolean)),
-        teacher_id: teacher || undefined, student_id: student || undefined,
+        teacher_id: teacher || undefined, student_ids: students,
       }),
     onSuccess: () => {
       toast.success(role === "siswa" ? "Permintaan kelas dikirim ke guru" : "Kelas dijadwalkan");
@@ -80,8 +134,8 @@ function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChang
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl" data-testid="class-create-dialog">
         <DialogHeader>
-          <DialogTitle>{role === "siswa" ? "Pesan Kelas Privat" : "Jadwalkan Kelas Privat"}</DialogTitle>
-          <DialogDescription>Kelas privat berisi 1 teacher dan 1 student, dengan suara, chat, dan Coding Studio bersama.</DialogDescription>
+          <DialogTitle>{role === "siswa" ? "Pesan Kelas 1 Mentor 4 Murid" : "Jadwalkan Kelas 1 Mentor 4 Murid"}</DialogTitle>
+          <DialogDescription>Satu kelas berisi 1 Mentor dan maksimal 4 Murid, dengan suara (broadcast & bicara private), angkat tangan, chat, dan Coding Studio bersama — untuk Coding Animation maupun Coding Robotik.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
           <div className="grid gap-1.5">
@@ -90,14 +144,14 @@ function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChang
           </div>
           {role !== "guru" && (
             <div className="grid gap-1.5">
-              <Label>Teacher</Label>
+              <Label>Mentor</Label>
               <PersonSelect role="guru" value={teacher} onChange={setTeacher} testid="class-form-teacher" />
             </div>
           )}
           {role !== "siswa" && (
             <div className="grid gap-1.5">
-              <Label>Student</Label>
-              <PersonSelect role="siswa" value={student} onChange={setStudent} testid="class-form-student" />
+              <Label>Murid (maks. {MAX_STUDENTS})</Label>
+              <StudentsPicker value={students} onChange={setStudents} testid="class-form-students" />
             </div>
           )}
           <div className="grid gap-1.5">
@@ -117,7 +171,7 @@ function CreateDialog({ open, onOpenChange, role }: { open: boolean; onOpenChang
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
-            <Button type="submit" disabled={create.isPending || !when} data-testid="class-form-submit">
+            <Button type="submit" disabled={create.isPending || !when || (role !== "siswa" && !students.length)} data-testid="class-form-submit">
               {role === "siswa" ? "Kirim Permintaan" : "Jadwalkan"}
             </Button>
           </DialogFooter>
@@ -131,6 +185,7 @@ export default function Classes() {
   const { me } = useMe();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [roster, setRoster] = useState<Classroom | null>(null);
   const { data, isLoading } = useQuery({ queryKey: ["classes"], queryFn: () => apiGet<Classroom[]>("/classes"), refetchInterval: 10000 });
   const act = useMutation({
     mutationFn: ({ id, action }: { id: string; action: string }) => apiPost<Classroom>(`/classes/${id}/${action}`),
@@ -146,10 +201,10 @@ export default function Classes() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.15em] text-indigo-600">
-            {role === "admin" ? "Pemantauan Admin" : "Belajar 1:1 bersama guru"}
+            {role === "admin" ? "Pemantauan Admin" : "1 Mentor · maksimal 4 Murid"}
           </p>
-          <h1 className="mt-1 text-3xl font-extrabold text-slate-900 sm:text-4xl" data-testid="classes-title">Kelas Privat</h1>
-          <p className="mt-1 text-slate-600">Suara langsung, chat, dan Coding Studio bersama — teacher bisa ikut mengedit & menjalankan program student.</p>
+          <h1 className="mt-1 text-3xl font-extrabold text-slate-900 sm:text-4xl" data-testid="classes-title">1 Mentor 4 Murid</h1>
+          <p className="mt-1 text-slate-600">Suara langsung (broadcast & bicara private), angkat tangan, chat, dan Coding Studio bersama — mentor memantau aktivitas semua murid.</p>
         </div>
         <Button onClick={() => setOpen(true)} className="rounded-full bg-orange-500 hover:bg-orange-600" data-testid="class-create-button">
           <CalendarPlus className="mr-1 h-4 w-4" /> {role === "siswa" ? "Pesan Kelas" : "Jadwalkan Kelas"}
@@ -163,7 +218,7 @@ export default function Classes() {
         )}
         {list.map((c) => {
           const isTeacher = me?.user_id === c.teacher_id;
-          const participant = isTeacher || me?.user_id === c.student_id;
+          const participant = isTeacher || (c.student_ids?.length ? c.student_ids.includes(me?.user_id ?? "") : me?.user_id === c.student_id);
           return (
             <div
               key={c.id}
@@ -178,7 +233,10 @@ export default function Classes() {
                 </span>
               </div>
               <p className="mt-2 text-sm text-slate-600">
-                Teacher: <b>{c.teacher_name}</b> · Student: <b>{c.student_name}</b>
+                Mentor: <b>{c.teacher_name}</b>
+              </p>
+              <p className="text-sm text-slate-600" data-testid={`class-roster-${c.id}`}>
+                Murid ({c.students?.length ?? 1}/{MAX_STUDENTS}): <b>{c.students?.length ? c.students.map((s) => s.name).join(", ") : c.student_name}</b>
               </p>
               <p className="text-sm text-slate-500">Jadwal: {formatDate(c.scheduled_at)}</p>
               {c.note && <p className="mt-1 text-sm italic text-slate-500">"{c.note}"</p>}
@@ -192,6 +250,11 @@ export default function Classes() {
                       <X className="mr-1 h-4 w-4" /> Tolak
                     </Button>
                   </>
+                )}
+                {(isTeacher || role === "admin") && c.status !== "ended" && c.status !== "declined" && (
+                  <Button size="sm" variant="outline" className="rounded-full" onClick={() => setRoster(c)} data-testid={`class-roster-edit-${c.id}`}>
+                    <UsersRound className="mr-1 h-4 w-4" /> Kelola Murid
+                  </Button>
                 )}
                 {participant && (c.status === "scheduled" || c.status === "active") && (
                   <Link to={`/kelas/${c.id}`} className={cn(buttonVariants({ size: "sm" }), "rounded-full bg-emerald-600 hover:bg-emerald-700")} data-testid={`class-enter-${c.id}`}>
@@ -209,6 +272,7 @@ export default function Classes() {
         })}
       </div>
       {open && <CreateDialog open={open} onOpenChange={setOpen} role={role} />}
+      {roster && <RosterDialog c={roster} onOpenChange={(v) => !v && setRoster(null)} />}
     </div>
   );
 }

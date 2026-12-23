@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
-/** Picks a start time from slots that still have room (max 3 private classes online at once). */
+/** Picks a start time from slots that still have room (max 3 1 Mentor 4 Murid classes online at once). */
 export function SlotPicker({ value, onChange, duration, exclude = "", testid = "slot" }: { value: string; onChange: (iso: string) => void; duration: number; exclude?: string; testid?: string }) {
   const [date, setDate] = useState(today);
   const { data, isLoading } = useQuery({
@@ -30,7 +30,7 @@ export function SlotPicker({ value, onChange, duration, exclude = "", testid = "
           ))}
         </div>
       )}
-      <p className="text-[11px] text-slate-500">Maksimal 3 kelas privat online bersamaan. Slot abu-abu sudah penuh.</p>
+      <p className="text-[11px] text-slate-500">Maksimal 3 kelas 1 Mentor 4 Murid online bersamaan. Slot abu-abu sudah penuh.</p>
     </div>
   );
 }

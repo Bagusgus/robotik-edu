@@ -1,4 +1,4 @@
-// WebSocket client for a private class room + a WebRTC audio mesh on top of it.
+// WebSocket client for a 1 Mentor 4 Murid class room + a WebRTC audio mesh on top of it.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type RoomMsg = { type: string; [k: string]: any };
 type Handler = (m: RoomMsg) => void;
@@ -61,6 +61,22 @@ export class MediaMesh {
   needsUnlock = false;
   private send: (m: RoomMsg) => void;
   private onChange: () => void;
+  /** who may hear my mic / whom I may hear (broadcast & private talk). Default: everyone. */
+  private canSend: (peer: string) => boolean = () => true;
+  private canHear: (peer: string) => boolean = () => true;
+  setPolicy(canSend: (peer: string) => boolean, canHear: (peer: string) => boolean) {
+    this.canSend = canSend;
+    this.canHear = canHear;
+    this.peers.forEach((p, id) => {
+      void p.pc.getTransceivers()[0]?.sender.replaceTrack(this.trackFor(id, "audio")).catch(() => undefined);
+      if (p.audio) p.audio.muted = !canHear(id);
+    });
+    this.onChange();
+  }
+  hears(peer: string) { return this.canHear(peer); }
+  private trackFor(peer: string, slot: Slot) {
+    return slot === "audio" && !this.canSend(peer) ? null : this.tracks[slot];
+  }
   constructor(send: (m: RoomMsg) => void, onChange: () => void) {
     this.send = send;
     this.onChange = onChange;
@@ -89,12 +105,12 @@ export class MediaMesh {
   private announce() {
     this.send({ type: "media_state", state: { mic: this.micOn, cam: this.camOn, screen: this.screenOn } });
   }
-  private apply(pc: RTCPeerConnection) {
+  private apply(pc: RTCPeerConnection, peer: string) {
     pc.getTransceivers().forEach((t, i) => {
       const slot = SLOTS[i];
       if (!slot) return;
       try { t.direction = "sendrecv"; } catch { /* closed */ }
-      void t.sender.replaceTrack(this.tracks[slot]).catch(() => undefined);
+      void t.sender.replaceTrack(this.trackFor(peer, slot)).catch(() => undefined);
     });
   }
   private make(peer: string, initiator: boolean) {
@@ -105,7 +121,7 @@ export class MediaMesh {
       pc.addTransceiver("audio", { direction: "sendrecv" });
       pc.addTransceiver("video", { direction: "sendrecv" });
       pc.addTransceiver("video", { direction: "sendrecv" });
-      this.apply(pc);
+      this.apply(pc, peer);
     }
     pc.onicecandidate = (e) => e.candidate && this.send({ type: "signal", to: peer, data: { candidate: e.candidate.toJSON() } });
     pc.ontrack = (e) => {
@@ -116,6 +132,7 @@ export class MediaMesh {
         p.audio ??= new Audio();
         p.audio.autoplay = true;
         p.audio.srcObject = p.streams.audio ?? null;
+        p.audio.muted = !this.canHear(peer);
         void p.audio.play().catch(() => { this.needsUnlock = true; this.onChange(); });
       }
       this.onChange();
@@ -142,7 +159,7 @@ export class MediaMesh {
       if (cur && cur.pc.signalingState === "have-local-offer" && myId < peer) return; // impolite side keeps its own offer
       const { pc } = this.make(peer, false);
       await pc.setRemoteDescription(data.sdp);
-      this.apply(pc);
+      this.apply(pc, peer);
       await pc.setLocalDescription(await pc.createAnswer());
       this.send({ type: "signal", to: peer, data: { sdp: pc.localDescription?.toJSON() } });
       this.announce();
@@ -165,9 +182,9 @@ export class MediaMesh {
   private swap(slot: Slot, track: MediaStreamTrack | null) {
     this.tracks[slot]?.stop();
     this.tracks[slot] = track;
-    this.peers.forEach((p) => {
+    this.peers.forEach((p, id) => {
       const t = p.pc.getTransceivers()[SLOTS.indexOf(slot)];
-      void t?.sender.replaceTrack(track).catch(() => undefined);
+      void t?.sender.replaceTrack(this.trackFor(id, slot)).catch(() => undefined);
     });
     this.announce();
     this.onChange();

@@ -26,7 +26,7 @@ function useNavItems(): NavItem[] {
   if (me) items.push({ to: "/belajar", label: "Ruang Belajar", testid: "nav-learning" });
   items.push({ to: "/coding", label: "Coding Studio", testid: "nav-coding" });
   if (me) {
-    items.push({ to: "/kelas", label: "Kelas Privat", testid: "nav-classes" });
+    items.push({ to: "/kelas", label: "1 Mentor 4 Murid", testid: "nav-classes" });
     if (me.role === "guru" || me.role === "admin") items.push({ to: "/guru", label: "Studio Teacher", testid: "nav-teacher" });
     if (me.role === "admin") items.push({ to: "/admin", label: "Admin", testid: "nav-admin" });
     if (me.mgmt_kind || me.real_role === "admin") items.push({ to: "/dashboard", label: "Dashboard", testid: "nav-mgmt-dashboard" });
@@ -202,7 +202,7 @@ function LayoutBody() {
             <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">Jelajahi</p>
             <ul className="mt-3 space-y-2 text-sm">
               <li><Link to="/katalog" className="hover:text-white">Katalog Materi</Link></li>
-              <li><Link to="/kelas" className="hover:text-white">Kelas Privat</Link></li>
+              <li><Link to="/kelas" className="hover:text-white">1 Mentor 4 Murid</Link></li>
               <li><Link to="/belajar" className="hover:text-white">Ruang Belajar</Link></li>
               <li><Link to="/transparansi" className="hover:text-white" data-testid="footer-transparency-link">Transparansi</Link></li>
             </ul>
