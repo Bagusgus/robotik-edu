@@ -18,6 +18,7 @@ import Classes from "@/pages/Classes";
 import ClassRoom from "@/pages/ClassRoom";
 import { ExclusiveGuard } from "@/components/AppTabs";
 import ManagementDashboard from "@/pages/Management";
+import Transparency from "@/pages/Transparency";
 import ArticleEditor from "@/pages/ArticleEditor";
 import Inbox from "@/pages/Inbox";
 import EventPage from "@/pages/Events";
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="/pesan" element={<RequireRole roles={["siswa", "guru", "admin"]}><Inbox /></RequireRole>} />
           <Route path="/event/:id" element={<EventPage />} />
           <Route path="/dashboard" element={<RequireRole roles={["siswa", "guru", "admin"]}><ManagementDashboard /></RequireRole>} />
+          <Route path="/transparansi" element={<Transparency />} />
           <Route path="/admin" element={<RequireRole roles={["admin"]}><AdminPanel /></RequireRole>} />
           <Route path="/coding" element={<ExclusiveGuard><CodingStudio /></ExclusiveGuard>} />
           <Route path="/keranjang" element={<RequireRole roles={["siswa", "guru", "admin"]}><Cart /></RequireRole>} />

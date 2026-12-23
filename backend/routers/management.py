@@ -371,3 +371,148 @@ async def put_scheme(body: SchemeIn, _: dict = Depends(require_real_admin)):
         raise HTTPException(status_code=400, detail="Tanggal berakhir tiap tahap harus berurutan")
     await db.settings.update_one({"id": "profit_scheme"}, {"$set": {"id": "profit_scheme", "phases": [p.model_dump() for p in body.phases]}}, upsert=True)
     return body
+
+
+# ---------- monthly PDF report ----------
+def _rp(n: float) -> str:
+    return f"{'-' if n < 0 else ''}Rp {abs(round(n)):,.0f}".replace(",", ".")
+
+
+async def _viewer_dashboard(member: dict) -> Dashboard:
+    email = (member.get("email") or "").lower()
+    acc = await db.mgmt_accounts.find_one({"email": email, "active": True}, {"_id": 0}) if email else None
+    if acc and member.get("real_role") != "guru":
+        return _redact(await _compute(acc))
+    if member.get("real_role") == "admin":
+        return await _compute(None)
+    raise HTTPException(status_code=403, detail="Laporan hanya untuk Investor, Eksekutor, dan Admin")
+
+
+@router.get("/management/report")
+async def monthly_report(month: str, member: dict = Depends(current_member)):
+    from io import BytesIO
+
+    from fastapi.responses import Response
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    if len(month) != 7 or month[4] != "-":
+        raise HTTPException(status_code=400, detail="Format bulan YYYY-MM")
+    d = await _viewer_dashboard(member)
+    p = set(d.permissions)
+    st = getSampleStyleSheet()
+    h = st["Heading2"]
+    body = st["BodyText"]
+    story = [Paragraph("RoboEdu Kids — Laporan Keuangan Bulanan", st["Title"]),
+             Paragraph(f"Periode: <b>{month}</b> · Dicetak: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC", body)]
+    if d.account:
+        story.append(Paragraph(f"Untuk: <b>{d.account.name}</b> ({'Investor' if d.account.kind == 'investor' else 'Eksekutor'}) · "
+                               f"Rekening pencairan: {d.account.bank_name or '-'} a.n. {d.account.account_holder or '-'}", body))
+    story.append(Spacer(1, 6 * mm))
+
+    def table(rows, widths=None, money_cols=()):
+        t = Table(rows, colWidths=widths, hAlign="LEFT")
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4F46E5")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                               ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 9),
+                               ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F1F5F9")]),
+                               ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                               *[("ALIGN", (c, 1), (c, -1), "RIGHT") for c in money_cols]]))
+        return t
+
+    if "cashflow" in p:
+        m = next((x for x in d.cashflow if x.month == month), None)
+        story += [Paragraph("Arus kas bulan ini", h), table([["Pemasukan", "Pengeluaran", "Bersih", "Kumulatif"],
+                  [_rp(m.inflow if m else 0), _rp(m.outflow if m else 0), _rp(m.net if m else 0), _rp(m.cumulative if m else 0)]],
+                  [42 * mm] * 4, (0, 1, 2, 3)), Spacer(1, 4 * mm)]
+        story += [Paragraph("Riwayat arus kas", h), table([["Bulan", "Masuk", "Keluar", "Bersih", "Kumulatif"]] +
+                  [[x.month, _rp(x.inflow), _rp(x.outflow), _rp(x.net), _rp(x.cumulative)] for x in d.cashflow if x.month <= month] or [["-"] * 5],
+                  [28 * mm, 36 * mm, 36 * mm, 36 * mm, 36 * mm], (1, 2, 3, 4)), Spacer(1, 4 * mm)]
+    if "expenses" in p:
+        exp = await db.mgmt_expenses.find({"deleted": {"$ne": True}, "date": {"$regex": f"^{month}"}}, {"_id": 0}).to_list(10000)
+        cats: dict[str, float] = {}
+        for e in exp:
+            cats[e["category"]] = cats.get(e["category"], 0) + e["amount"]
+        story += [Paragraph("Pengeluaran per kategori (bulan ini)", h),
+                  table([["Kategori", "Jumlah"]] + [[k, _rp(v)] for k, v in cats.items()] + [["Total", _rp(sum(cats.values()))]], [90 * mm, 50 * mm], (1,)),
+                  Spacer(1, 4 * mm)]
+    if "students" in p:
+        story += [Paragraph(f"Siswa per paket (total {d.students_total})", h),
+                  table([["Paket", "Siswa"]] + [[b.label[:60], str(b.count)] for b in d.students_by_package] or [["-", "0"]], [120 * mm, 30 * mm], (1,)),
+                  Spacer(1, 4 * mm)]
+    if "hardware" in p and d.hardware:
+        story += [Paragraph("Hardware", h), table([["Produk", "Terjual", "Stok", "Pendapatan"]] +
+                  [[x.title[:50], str(x.sold), str(x.stock), _rp(x.revenue)] for x in d.hardware], [80 * mm, 22 * mm, 22 * mm, 40 * mm], (1, 2, 3)),
+                  Spacer(1, 4 * mm)]
+    if "payback" in p:
+        pb = d.me_share.payback_percent if d.me_share else d.payback_percent
+        rows = [["Progress balik modal", f"{pb:.2f}%"], ["Tahap berjalan", d.current_phase or "-"]]
+        if d.me_share:
+            rows += [["Modal disetor", _rp(d.me_share.capital)], ["Modal kembali", _rp(d.me_share.returned)]]
+        if "profit_share" in p and pb >= 100:
+            rows += [["Bagi hasil", _rp(d.me_share.profit_after_payback if d.me_share else d.investor_pool)]]
+            if d.me_share:
+                rows += [["Imbal hasil dari modal", f"{d.me_share.profit_percent:.2f}%"]]
+        story += [Paragraph("Balik modal & bagi hasil (posisi saat dicetak)", h), table([["Keterangan", "Nilai"]] + rows, [90 * mm, 60 * mm], (1,))]
+    story += [Spacer(1, 8 * mm), Paragraph("Laporan ini dibuat otomatis oleh sistem RoboEdu Kids dari transaksi lunas dan pengeluaran yang dicatat Admin.", st["Italic"])]
+    buf = BytesIO()
+    SimpleDocTemplate(buf, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=16 * mm, bottomMargin=16 * mm, title=f"Laporan {month}").build(story)
+    return Response(buf.getvalue(), media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="laporan-roboedu-{month}.pdf"'})
+
+
+# ---------- public transparency page ----------
+class PublicMonth(BaseModel):
+    month: str
+    new_students: int
+    total_students: int
+
+
+class PublicSummary(BaseModel):
+    enabled: bool
+    students_total: int = 0
+    packages: int = 0
+    investors: int = 0
+    payback_percent: float = 0
+    current_phase: str = ""
+    growth: list[PublicMonth] = []
+
+
+class PublicToggle(BaseModel):
+    enabled: bool
+
+
+@router.get("/public/transparency", response_model=PublicSummary)
+async def public_transparency():
+    cfg = await db.settings.find_one({"id": "public_transparency"}, {"_id": 0}) or {}
+    if not cfg.get("enabled"):
+        return PublicSummary(enabled=False)
+    d = await _compute(None)
+    first: dict[str, str] = {}
+    async for p in db.purchases.find({}, {"_id": 0, "user_id": 1, "created_at": 1}):
+        m = (p.get("created_at") or "")[:7]
+        if m and (p["user_id"] not in first or m < first[p["user_id"]]):
+            first[p["user_id"]] = m
+    per: dict[str, int] = {}
+    for m in first.values():
+        per[m] = per.get(m, 0) + 1
+    total, growth = 0, []
+    for m in sorted(per):
+        total += per[m]
+        growth.append(PublicMonth(month=m, new_students=per[m], total_students=total))
+    return PublicSummary(enabled=True, students_total=d.students_total, packages=len(d.students_by_package),
+                         investors=await db.mgmt_accounts.count_documents({"kind": "investor", "active": True}),
+                         payback_percent=d.payback_percent, current_phase=d.current_phase, growth=growth)
+
+
+@router.get("/admin/management/public", response_model=PublicToggle)
+async def get_public(_: dict = Depends(require_real_admin)):
+    cfg = await db.settings.find_one({"id": "public_transparency"}, {"_id": 0}) or {}
+    return PublicToggle(enabled=bool(cfg.get("enabled")))
+
+
+@router.put("/admin/management/public", response_model=PublicToggle)
+async def put_public(body: PublicToggle, _: dict = Depends(require_real_admin)):
+    await db.settings.update_one({"id": "public_transparency"}, {"$set": {"id": "public_transparency", "enabled": body.enabled}}, upsert=True)
+    return body

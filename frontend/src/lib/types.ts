@@ -319,3 +319,6 @@ export interface MgmtDashboard {
   capital_total: number; payback_percent: number; payback_reached_at: string; current_phase: string; phases: Phase[];
   investor_pool: number; shares: InvestorShare[]; me_share: InvestorShare | null;
 }
+export interface PublicMonth { month: string; new_students: number; total_students: number }
+export interface PublicSummary { enabled: boolean; students_total: number; packages: number; investors: number; payback_percent: number; current_phase: string; growth: PublicMonth[] }
+export interface PublicToggle { enabled: boolean }

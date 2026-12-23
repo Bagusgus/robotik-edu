@@ -204,6 +204,7 @@ function LayoutBody() {
               <li><Link to="/katalog" className="hover:text-white">Katalog Materi</Link></li>
               <li><Link to="/kelas" className="hover:text-white">Kelas Privat</Link></li>
               <li><Link to="/belajar" className="hover:text-white">Ruang Belajar</Link></li>
+              <li><Link to="/transparansi" className="hover:text-white" data-testid="footer-transparency-link">Transparansi</Link></li>
             </ul>
           </div>
           <div>

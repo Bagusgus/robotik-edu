@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDownRight, ArrowUpRight, Banknote, Boxes, Eye, Landmark, Pencil, PiggyBank, Plus, Trash2, Users, Wallet } from "lucide-react";
+import { Download, Globe, ArrowDownRight, ArrowUpRight, Banknote, Boxes, Eye, Landmark, Pencil, PiggyBank, Plus, Trash2, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { apiDelete, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
-import type { Expense, ExpenseIn, MgmtAccount, MgmtAccountIn, MgmtDashboard, MgmtKind, Phase, SchemeIn } from "@/lib/types";
+import { apiDelete, apiDownload, apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
+import type { PublicToggle, Expense, ExpenseIn, MgmtAccount, MgmtAccountIn, MgmtDashboard, MgmtKind, Phase, SchemeIn } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const PERM_LABEL: Record<string, string> = {
@@ -43,13 +43,35 @@ function Progress({ value, tone = "bg-emerald-500" }: { value: number; tone?: st
   return <div className="h-3 overflow-hidden rounded-full bg-slate-100"><div className={cn("h-full rounded-full transition-[width] duration-700", tone)} style={{ width: `${Math.min(100, value)}%` }} /></div>;
 }
 
-export function DashboardView({ d }: { d: MgmtDashboard }) {
+function ReportButton() {
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await apiDownload(`/management/report?month=${month}`, `laporan-roboedu-${month}.pdf`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal mengunduh laporan");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white p-2" data-testid="mgmt-report">
+      <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="h-9 w-40" data-testid="mgmt-report-month" />
+      <Button onClick={() => void go()} disabled={busy || !month} className="rounded-full bg-orange-500 hover:bg-orange-600" data-testid="mgmt-report-download"><Download className="mr-1 h-4 w-4" /> {busy ? "Menyiapkan..." : "Unduh Laporan PDF"}</Button>
+    </div>
+  );
+}
+
+export function DashboardView({ d, report = false }: { d: MgmtDashboard; report?: boolean }) {
   const p = new Set(d.permissions);
   const maxFlow = Math.max(1, ...d.cashflow.map((m) => Math.max(m.inflow, m.outflow)));
   const payback = d.me_share ? d.me_share.payback_percent : d.payback_percent;
   const done = payback >= 100;
   return (
     <div className="space-y-6" data-testid="mgmt-dashboard">
+      {report && <div className="flex justify-end"><ReportButton /></div>}
       {d.account && (
         <div className="flex flex-wrap items-center gap-4 rounded-3xl border-4 border-slate-900 bg-gradient-to-r from-indigo-600 to-violet-600 p-6 text-white shadow-[6px_6px_0_0_#0F172A]" data-testid="mgmt-account-card">
           <div className="min-w-0 flex-1">
@@ -166,7 +188,23 @@ export default function ManagementDashboard() {
       <p className="text-xs font-semibold uppercase tracking-[0.15em] text-indigo-600">Management Dashboard</p>
       <h1 className="mt-1 text-3xl font-extrabold">Transparansi Keuangan RoboEdu</h1>
       <p className="mb-6 text-slate-600">Data diperbarui otomatis dari transaksi dan pengeluaran yang dicatat Admin. Mode monitoring (hanya lihat).</p>
-      {isLoading ? <div className="h-64 animate-pulse rounded-3xl bg-slate-100" /> : error ? <p className="text-rose-600" data-testid="mgmt-denied">{errorMessage(error)}</p> : data && <DashboardView d={data} />}
+      {isLoading ? <div className="h-64 animate-pulse rounded-3xl bg-slate-100" /> : error ? <p className="text-rose-600" data-testid="mgmt-denied">{errorMessage(error)}</p> : data && <DashboardView d={data} report />}
+    </div>
+  );
+}
+
+function PublicSwitch() {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ["mgmt-public"], queryFn: () => apiGet<PublicToggle>("/admin/management/public") });
+  const save = useMutation({
+    mutationFn: (enabled: boolean) => apiPut<PublicToggle>("/admin/management/public", { enabled }),
+    onSuccess: (r) => { toast.success(r.enabled ? "Halaman Transparansi dipublikasikan" : "Halaman Transparansi disembunyikan"); qc.invalidateQueries({ queryKey: ["mgmt-public"] }); },
+  });
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-indigo-200 bg-indigo-50 p-3 text-sm" data-testid="mgmt-public-switch">
+      <Globe className="h-5 w-5 text-indigo-600" />
+      <span className="flex-1">Halaman publik <a href="/transparansi" target="_blank" rel="noreferrer" className="font-bold text-indigo-700 underline">/transparansi</a> menampilkan jumlah siswa, pertumbuhan, dan progress balik modal (tanpa nominal Rupiah) untuk menarik investor baru.</span>
+      <label className="flex items-center gap-2 font-semibold"><Checkbox checked={!!data?.enabled} onCheckedChange={(v) => save.mutate(!!v)} data-testid="mgmt-public-toggle" /> Publikasikan</label>
     </div>
   );
 }
@@ -340,7 +378,7 @@ export function ManagementAdmin() {
         <TabsTrigger value="pengeluaran" data-testid="mgmt-tab-expenses"><Banknote className="mr-1 h-4 w-4" /> Pengeluaran</TabsTrigger>
         <TabsTrigger value="skema" data-testid="mgmt-tab-scheme"><Boxes className="mr-1 h-4 w-4" /> Skema</TabsTrigger>
       </TabsList>
-      <TabsContent value="ringkasan" className="mt-4">{data && <DashboardView d={data} />}</TabsContent>
+      <TabsContent value="ringkasan" className="mt-4"><PublicSwitch />{data && <DashboardView d={data} report />}</TabsContent>
       <TabsContent value="akun" className="mt-4"><Accounts /></TabsContent>
       <TabsContent value="pengeluaran" className="mt-4"><Expenses /></TabsContent>
       <TabsContent value="skema" className="mt-4"><Scheme /></TabsContent>

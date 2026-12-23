@@ -33,7 +33,7 @@ export function pageTitle(path: string): string {
   const map: Record<string, string> = {
     "/": "Beranda", "/coding": "Coding Studio", "/belajar": "Ruang Belajar", "/kelas": "Kelas Privat", "/guru": "Studio Teacher",
     "/guru/tulis": "Tulis Materi", "/pesan": "Pesan", "/admin": "Admin", "/keranjang": "Keranjang", "/profil": "Profil",
-    "/selamat-datang": "Selamat Datang", "/dashboard": "Dashboard", "/pembayaran/sukses": "Pembayaran",
+    "/selamat-datang": "Selamat Datang", "/dashboard": "Dashboard", "/transparansi": "Transparansi", "/pembayaran/sukses": "Pembayaran",
   };
   if (map[p]) return map[p];
   if (p.startsWith("/kelas/")) return "Kelas Privat (Live)";
